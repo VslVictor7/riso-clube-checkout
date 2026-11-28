@@ -12,3 +12,11 @@ UPDATE payments
 SET status = $2, provider_id = $3, pix_code = $4
 WHERE id = $1 AND status = 'processing'
 RETURNING *;
+
+-- name: ListPaymentsByUser :many
+SELECT * FROM payments
+WHERE user_id = $1
+ORDER BY created_at DESC, id DESC;
+
+-- name: FindPaymentByUser :one
+SELECT * FROM payments WHERE user_id = $1 AND id = $2;

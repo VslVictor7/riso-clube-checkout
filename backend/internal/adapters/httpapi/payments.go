@@ -12,7 +12,10 @@ import (
 	"riso-clube-checkout/internal/domain/payments"
 )
 
-const paymentsPath = "/api/payments"
+const (
+	paymentsPath      = "/api/payments"
+	paymentDetailPath = paymentsPath + "/{id}"
+)
 
 type createPaymentInput struct {
 	Token string `cookie:"riso_session" required:"false" hidden:"true"`
@@ -39,6 +42,10 @@ type Payment struct {
 type createPaymentOutput struct {
 	Status int
 	Body   Payment
+}
+
+type paymentHistoryOutput struct {
+	Body []Payment `nullable:"false"`
 }
 
 func registerPaymentRoutes(api huma.API, sessions *auth.Service, publicOrigin string, checkout *payments.Service) {
@@ -101,4 +108,63 @@ func registerPaymentRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 			"scenario": "approved", "source": "sandbox", "status": "unconfirmed", "createdAt": "2026-11-28T12:00:00Z",
 		}},
 	}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "listPayments",
+		Method:      http.MethodGet,
+		Path:        paymentsPath,
+		Summary:     "Listar histórico de pagamentos",
+		Description: "Retorna apenas os pagamentos da conta autenticada, do mais recente ao mais antigo. Uma conta sem pagamentos recebe uma lista vazia.",
+		Tags:        []string{"Pagamentos"},
+		Security:    []map[string][]string{{"sessionCookie": {}}},
+		Errors:      []int{401, 406, 500},
+		Middlewares: huma.Middlewares{noStore},
+	}, func(ctx context.Context, input *sessionInput) (*paymentHistoryOutput, error) {
+		user, err := sessions.CurrentUser(ctx, input.Token)
+		if err != nil {
+			return nil, sessionError(err)
+		}
+		history, err := checkout.List(ctx, user.ID)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("Não foi possível listar os pagamentos.")
+		}
+		body := make([]Payment, len(history))
+		for i, payment := range history {
+			body[i] = Payment(payment)
+		}
+		return &paymentHistoryOutput{Body: body}, nil
+	})
+	api.OpenAPI().Paths[paymentsPath].Get.Responses["200"].Content["application/json"].Examples = map[string]*huma.Example{
+		"com-pagamentos": {Summary: "Histórico com pagamentos", Value: []any{confirmed.Example}},
+		"sem-pagamentos": {Summary: "Conta sem pagamentos", Value: []Payment{}},
+	}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "getPayment",
+		Method:      http.MethodGet,
+		Path:        paymentDetailPath,
+		Summary:     "Consultar pagamento da conta",
+		Description: "Retorna a tentativa salva localmente, sem chamar o gateway. IDs inexistentes e pagamentos de outra conta retornam 404.",
+		Tags:        []string{"Pagamentos"},
+		Security:    []map[string][]string{{"sessionCookie": {}}},
+		Errors:      []int{401, 404, 406, 500},
+		Middlewares: huma.Middlewares{noStore},
+	}, func(ctx context.Context, input *struct {
+		Token string `cookie:"riso_session" required:"false" hidden:"true"`
+		ID    string `path:"id" doc:"Referência local retornada na criação ou no histórico." example:"SAMPLEPAYMENT"`
+	}) (*struct{ Body Payment }, error) {
+		user, err := sessions.CurrentUser(ctx, input.Token)
+		if err != nil {
+			return nil, sessionError(err)
+		}
+		payment, err := checkout.Get(ctx, user.ID, input.ID)
+		if errors.Is(err, payments.ErrNotFound) {
+			return nil, huma.Error404NotFound("Pagamento não encontrado.")
+		}
+		if err != nil {
+			return nil, huma.Error500InternalServerError("Não foi possível consultar o pagamento.")
+		}
+		return &struct{ Body Payment }{Body: Payment(payment)}, nil
+	})
+	api.OpenAPI().Paths[paymentDetailPath].Get.Responses["200"].Content["application/json"].Example = confirmed.Example
 }

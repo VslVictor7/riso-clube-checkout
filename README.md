@@ -24,10 +24,14 @@ Use a mesma chave para repetir a tentativa: `200` devolve o resultado já salvo,
 
 `PAYMENT_GATEWAY=local` é o padrão e roda a simulação sem rede. Para usar o Juntos Se Faz, configure `PAYMENT_GATEWAY=sandbox` junto de `JUNTOS_SE_FAZ_TOKEN` no backend. A resposta indica a origem em `source`. A validação no sandbox está pendente; os testes usam dados fictícios e simulação local.
 
+## Histórico de pagamentos
+
+Depois de fazer login no Swagger, use `GET /api/payments` para listar os pagamentos da sua conta, do mais recente ao mais antigo. Uma conta sem pagamentos recebe `200` com `[]`. Use o `id` da criação ou da lista em `GET /api/payments/{id}` para ver os detalhes. Um ID inexistente ou de outra conta retorna `404`; sem sessão válida, ambas as rotas retornam `401`. As consultas leem o PostgreSQL e funcionam no modo `local`.
+
 ## Verificação
 
 Na pasta `backend/`, rode `go test ./...`. A suíte em `backend/tests/` cobre a saúde da API, os logs de acesso, a rejeição segura de solicitações de login e o cliente do Juntos Se Faz com um servidor HTTP local.
 
 Para regenerar as consultas do sqlc, rode `sqlc generate` em `backend/` com sqlc `1.31.1`.
 
-Para executar também o teste de concorrência e persistência do checkout, aponte `TEST_POSTGRES_DSN` para um PostgreSQL de teste com permissão de criar schemas e rode `go test ./tests/internal/adapters/httpapi -run TestPaymentCreationWithPostgres`. O teste aplica as migrações em um schema temporário e não chama o Juntos Se Faz.
+Para executar também o teste de concorrência, persistência e acesso ao histórico por conta, aponte `TEST_POSTGRES_DSN` para um PostgreSQL de teste com permissão de criar schemas e rode `go test ./tests/internal/adapters/httpapi -run TestPaymentsWithPostgres`. O teste aplica as migrações em um schema temporário e não chama o Juntos Se Faz.

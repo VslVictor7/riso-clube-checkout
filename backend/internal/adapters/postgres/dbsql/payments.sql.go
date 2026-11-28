@@ -37,6 +37,34 @@ func (q *Queries) FindPaymentByKey(ctx context.Context, arg FindPaymentByKeyPara
 	return i, err
 }
 
+const findPaymentByUser = `-- name: FindPaymentByUser :one
+SELECT id, user_id, idempotency_key, product_id, amount_cents, scenario, source, status, provider_id, pix_code, created_at FROM payments WHERE user_id = $1 AND id = $2
+`
+
+type FindPaymentByUserParams struct {
+	UserID int64
+	ID     string
+}
+
+func (q *Queries) FindPaymentByUser(ctx context.Context, arg FindPaymentByUserParams) (Payment, error) {
+	row := q.db.QueryRowContext(ctx, findPaymentByUser, arg.UserID, arg.ID)
+	var i Payment
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.IdempotencyKey,
+		&i.ProductID,
+		&i.AmountCents,
+		&i.Scenario,
+		&i.Source,
+		&i.Status,
+		&i.ProviderID,
+		&i.PixCode,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const finishPayment = `-- name: FinishPayment :one
 UPDATE payments
 SET status = $2, provider_id = $3, pix_code = $4
@@ -73,6 +101,47 @@ func (q *Queries) FinishPayment(ctx context.Context, arg FinishPaymentParams) (P
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listPaymentsByUser = `-- name: ListPaymentsByUser :many
+SELECT id, user_id, idempotency_key, product_id, amount_cents, scenario, source, status, provider_id, pix_code, created_at FROM payments
+WHERE user_id = $1
+ORDER BY created_at DESC, id DESC
+`
+
+func (q *Queries) ListPaymentsByUser(ctx context.Context, userID int64) ([]Payment, error) {
+	rows, err := q.db.QueryContext(ctx, listPaymentsByUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Payment
+	for rows.Next() {
+		var i Payment
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.IdempotencyKey,
+			&i.ProductID,
+			&i.AmountCents,
+			&i.Scenario,
+			&i.Source,
+			&i.Status,
+			&i.ProviderID,
+			&i.PixCode,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const reservePayment = `-- name: ReservePayment :one

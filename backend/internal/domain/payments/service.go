@@ -11,6 +11,7 @@ var (
 	ErrInvalidInput = errors.New("produto ou cenário inválido")
 	ErrConflict     = errors.New("chave de idempotência usada com outros dados")
 	ErrGateway      = errors.New("não foi possível obter uma resposta válida do gateway")
+	ErrNotFound     = errors.New("pagamento não encontrado")
 )
 
 const (
@@ -53,10 +54,12 @@ type GatewayResult struct {
 	PixCode string
 }
 
-// Store reserva a tentativa antes da chamada e permite gravar o resultado uma única vez.
+// Store persiste tentativas e consulta os pagamentos de uma conta.
 type Store interface {
 	Reserve(ctx context.Context, userID int64, key string, payment Payment) (saved Payment, reserved bool, err error)
 	Finish(ctx context.Context, id string, result GatewayResult) (Payment, error)
+	ListByUser(ctx context.Context, userID int64) ([]Payment, error)
+	FindByUser(ctx context.Context, userID int64, id string) (Payment, error)
 }
 
 // Service coordena o checkout entre o catálogo, o banco e o gateway.
@@ -109,6 +112,28 @@ func (s *Service) Create(ctx context.Context, userID int64, key, productID, scen
 		return payment, true, ErrGateway
 	}
 	return payment, true, nil
+}
+
+// List retorna o histórico da conta em ordem decrescente de criação.
+func (s *Service) List(ctx context.Context, userID int64) ([]Payment, error) {
+	history, err := s.store.ListByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range history {
+		history[i].Status = history[i].EffectiveStatus()
+	}
+	return history, nil
+}
+
+// Get consulta uma tentativa da conta, sem alterar seu estado.
+func (s *Service) Get(ctx context.Context, userID int64, id string) (Payment, error) {
+	payment, err := s.store.FindByUser(ctx, userID, id)
+	if err != nil {
+		return Payment{}, err
+	}
+	payment.Status = payment.EffectiveStatus()
+	return payment, nil
 }
 
 func validScenario(scenario string) bool {

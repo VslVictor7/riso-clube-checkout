@@ -47,6 +47,30 @@ func (s *PaymentStore) Finish(ctx context.Context, id string, result payments.Ga
 	return paymentFromRow(row), err
 }
 
+func (s *PaymentStore) ListByUser(ctx context.Context, userID int64) (_ []payments.Payment, err error) {
+	defer logQuery(ctx, s.logger, "list_payments_by_user", time.Now(), &err)
+	// ponytail: histórico completo para a demo; paginar quando o volume por conta crescer.
+	rows, err := s.queries.ListPaymentsByUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	history := make([]payments.Payment, len(rows))
+	for i, row := range rows {
+		history[i] = paymentFromRow(row)
+	}
+	return history, nil
+}
+
+func (s *PaymentStore) FindByUser(ctx context.Context, userID int64, id string) (payments.Payment, error) {
+	start := time.Now()
+	row, err := s.queries.FindPaymentByUser(ctx, dbsql.FindPaymentByUserParams{UserID: userID, ID: id})
+	logQuery(ctx, s.logger, "find_payment_by_user", start, &err)
+	if errors.Is(err, sql.ErrNoRows) {
+		return payments.Payment{}, payments.ErrNotFound
+	}
+	return paymentFromRow(row), err
+}
+
 func paymentFromRow(row dbsql.Payment) payments.Payment {
 	return payments.Payment{
 		ID: row.ID, ProductID: row.ProductID, AmountCents: row.AmountCents,

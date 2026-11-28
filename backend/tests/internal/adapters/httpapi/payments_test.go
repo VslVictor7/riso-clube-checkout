@@ -24,7 +24,7 @@ import (
 	"riso-clube-checkout/internal/domain/payments"
 )
 
-func TestPaymentCreationWithPostgres(t *testing.T) {
+func TestPaymentsWithPostgres(t *testing.T) {
 	dsn := os.Getenv("TEST_POSTGRES_DSN")
 	if dsn == "" {
 		t.Skip("defina TEST_POSTGRES_DSN para executar o teste com PostgreSQL")
@@ -95,6 +95,14 @@ func TestPaymentCreationWithPostgres(t *testing.T) {
 			return payments.GatewayResult{ID: "local-" + ref, Status: scenario, PixCode: "não pagável"}, nil
 		})
 	handler := httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", checkout)
+	respond := func(req *http.Request, token string) *httptest.ResponseRecorder {
+		if token != "" {
+			req.AddCookie(&http.Cookie{Name: "riso_session", Value: token})
+		}
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		return res
+	}
 	send := func(token, key, scenario string) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/payments",
 			strings.NewReader(`{"productId":"ruido-de-papel","scenario":"`+scenario+`"}`))
@@ -102,12 +110,10 @@ func TestPaymentCreationWithPostgres(t *testing.T) {
 		if key != "" {
 			req.Header.Set("Idempotency-Key", key)
 		}
-		if token != "" {
-			req.AddCookie(&http.Cookie{Name: "riso_session", Value: token})
-		}
-		res := httptest.NewRecorder()
-		handler.ServeHTTP(res, req)
-		return res
+		return respond(req, token)
+	}
+	get := func(token, path string) *httptest.ResponseRecorder {
+		return respond(httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil), token)
 	}
 	expectPayment := func(res *httptest.ResponseRecorder, code int, status string) httpapi.Payment {
 		t.Helper()
@@ -122,6 +128,12 @@ func TestPaymentCreationWithPostgres(t *testing.T) {
 		return p
 	}
 
+	expectPayment(get("", "/api/payments"), 401, "")
+	expectPayment(get("", "/api/payments/sem-pagamento"), 401, "")
+	empty := get(tokens[0], "/api/payments")
+	if empty.Code != 200 || strings.TrimSpace(empty.Body.String()) != "[]" {
+		t.Fatalf("histórico vazio: HTTP %d %s; esperado 200 []", empty.Code, empty.Body)
+	}
 	expectPayment(send("", "compra-01", "approved"), 401, "")
 	if res := send(tokens[0], "", "approved"); res.Code < 400 || res.Code >= 500 {
 		t.Fatalf("requisição sem chave deveria ser rejeitada: HTTP %d", res.Code)
@@ -136,11 +148,12 @@ func TestPaymentCreationWithPostgres(t *testing.T) {
 		t.Fatalf("o primeiro pedido não chegou ao provedor: HTTP %d %s", res.Code, res.Body)
 	}
 	pending := expectPayment(send(tokens[0], "compra-01", "approved"), 202, "processing")
+	inProgress := expectPayment(get(tokens[0], "/api/payments/"+pending.ID), 200, "processing")
 	close(resume)
 	created := expectPayment(<-first, 201, "approved")
 	replayed := expectPayment(send(tokens[0], "compra-01", "approved"), 200, "approved")
 	expectPayment(send(tokens[0], "compra-01", "declined"), 409, "")
-	if pending.ID == "" || pending.ID != created.ID || created.ID != replayed.ID || calls.Load() != 1 {
+	if pending.ID == "" || pending.ID != inProgress.ID || pending.ID != created.ID || created.ID != replayed.ID || calls.Load() != 1 {
 		t.Fatalf("a tentativa foi duplicada: %q, %q, %q; %d chamadas", pending.ID, created.ID, replayed.ID, calls.Load())
 	}
 
@@ -157,8 +170,30 @@ func TestPaymentCreationWithPostgres(t *testing.T) {
 		strings.Contains(badGateway.Body.String(), "resposta inválida no teste") {
 		t.Fatal("erro do provedor deve ser um Problem Details sem detalhes internos")
 	}
-	expectPayment(send(tokens[0], "compra-03", "pending"), 202, "unconfirmed")
+	unconfirmed := expectPayment(send(tokens[0], "compra-03", "pending"), 202, "unconfirmed")
 	if calls.Load() != 4 {
 		t.Fatal("uma falha do provedor não deve gerar outra chamada com a mesma chave")
+	}
+
+	detail := expectPayment(get(tokens[0], "/api/payments/"+created.ID), 200, "approved")
+	if detail.ID != created.ID || detail.PixCode != created.PixCode {
+		t.Fatalf("detalhes diferentes da tentativa criada: %+v", detail)
+	}
+	expectPayment(get(tokens[1], "/api/payments/"+created.ID), 404, "")
+	expectPayment(get(tokens[0], "/api/payments/sem-pagamento"), 404, "")
+	for i, want := range [][]string{{unconfirmed.ID, unknown.ID, created.ID}, {other.ID}} {
+		res := get(tokens[i], "/api/payments")
+		var history []httpapi.Payment
+		if err := json.Unmarshal(res.Body.Bytes(), &history); res.Code != 200 || err != nil || len(history) != len(want) {
+			t.Fatalf("histórico da conta %d: HTTP %d %s", i, res.Code, res.Body)
+		}
+		for j, id := range want {
+			if history[j].ID != id {
+				t.Errorf("histórico da conta %d: na posição %d, esperado %q, recebido %q", i, j, id, history[j].ID)
+			}
+		}
+	}
+	if calls.Load() != 4 {
+		t.Fatal("consultar o histórico ou um pagamento não deve chamar o provedor")
 	}
 }
