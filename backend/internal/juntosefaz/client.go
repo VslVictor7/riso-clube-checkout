@@ -61,23 +61,23 @@ type Payment struct {
 
 // Client cria e consulta pagamentos no staging do Juntos Se Faz.
 type Client struct {
-	baseURL string
-	token   string
-	http    http.Client
-	logger  *slog.Logger
+	token  string
+	http   http.Client
+	logger *slog.Logger
 }
 
-// NewClient configura o cliente. A conexão só ocorre em CreatePix ou GetPayment.
-func NewClient(token string, logger *slog.Logger) (*Client, error) {
+// NewClient configura o cliente. Um transporte nil usa o padrão do net/http.
+// A conexão só ocorre em CreatePix ou GetPayment.
+func NewClient(token string, logger *slog.Logger, transport http.RoundTripper) (*Client, error) {
 	token = strings.TrimSpace(token)
 	if token == "" || strings.ContainsAny(token, " \t\r\n") {
 		return nil, fmt.Errorf("%w: token Bearer ausente ou inválido", ErrInvalidInput)
 	}
 	return &Client{
-		baseURL: sandboxURL,
-		token:   token,
+		token: token,
 		http: http.Client{
-			Timeout: 8 * time.Second,
+			Timeout:   8 * time.Second,
+			Transport: transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},
@@ -123,7 +123,7 @@ func (c *Client) GetPayment(ctx context.Context, id string) (Payment, error) {
 }
 
 func (c *Client) request(ctx context.Context, method, id string, body io.Reader) (_ Payment, resultErr error) {
-	endpoint := c.baseURL + "/payments"
+	endpoint := sandboxURL + "/payments"
 	wantStatus := http.StatusCreated
 	if method == http.MethodGet {
 		endpoint += "/" + url.PathEscape(id)

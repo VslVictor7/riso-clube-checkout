@@ -1,4 +1,4 @@
-package httpapi
+package httpapi_test
 
 import (
 	"bytes"
@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"riso-clube-checkout/internal/httpapi"
 )
 
 func TestHealthAndAccessLog(t *testing.T) {
@@ -27,7 +29,7 @@ func TestHealthAndAccessLog(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var logs bytes.Buffer
 			logger := slog.New(slog.NewJSONHandler(&logs, nil))
-			handler := New(logger, func(context.Context) error { return test.dbError })
+			handler := httpapi.New(logger, func(context.Context) error { return test.dbError })
 
 			request := httptest.NewRequest(http.MethodGet, test.path+"?secret=private-query", nil)
 			request.Header.Set("Authorization", "Bearer private-token")

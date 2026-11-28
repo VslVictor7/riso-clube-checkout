@@ -1,4 +1,4 @@
-package juntosefaz
+package juntosefaz_test
 
 import (
 	"bytes"
@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"riso-clube-checkout/internal/juntosefaz"
 )
 
 const (
@@ -21,15 +23,28 @@ const (
 	testPaymentsPath = "/gateway/api/v1/payments"
 )
 
-func testClient(t *testing.T, handler http.HandlerFunc, logOutput io.Writer) *Client {
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func testClient(t *testing.T, handler http.HandlerFunc, logOutput io.Writer) *juntosefaz.Client {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	client, err := NewClient(testToken, slog.New(slog.NewJSONHandler(logOutput, nil)))
+	// Mantém o método, o caminho e os headers reais, mas conecta só ao servidor local.
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		local := req.Clone(req.Context())
+		local.URL.Scheme = "http"
+		local.URL.Host = server.Listener.Addr().String()
+		local.Host = local.URL.Host
+		return server.Client().Transport.RoundTrip(local)
+	})
+	client, err := juntosefaz.NewClient(testToken, slog.New(slog.NewJSONHandler(logOutput, nil)), transport)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client.baseURL = server.URL + "/gateway/api/v1"
 	return client
 }
 
@@ -69,12 +84,12 @@ func TestCreatePixAndGetPayment(t *testing.T) {
 		}
 	}, io.Discard)
 
-	created, err := client.CreatePix(t.Context(), 3990, "tentativa-1", Declined)
-	if want := (Payment{ID: id, Status: Declined, PixCode: pix}); err != nil || created != want {
+	created, err := client.CreatePix(t.Context(), 3990, "tentativa-1", juntosefaz.Declined)
+	if want := (juntosefaz.Payment{ID: id, Status: juntosefaz.Declined, PixCode: pix}); err != nil || created != want {
 		t.Fatalf("criação = %+v, erro = %v; esperado %+v", created, err, want)
 	}
 	got, err := client.GetPayment(t.Context(), created.ID)
-	if want := (Payment{ID: id, Status: Pending}); err != nil || got != want {
+	if want := (juntosefaz.Payment{ID: id, Status: juntosefaz.Pending}); err != nil || got != want {
 		t.Fatalf("consulta = %+v, erro = %v; esperado %+v", got, err, want)
 	}
 }
@@ -96,8 +111,8 @@ func TestHTTPFailureAndRedirect(t *testing.T) {
 				io.WriteString(w, "conteudo-privado")
 			}, &logs)
 
-			_, err := client.CreatePix(t.Context(), 3990, "tentativa-1", Pending)
-			var httpErr *HTTPError
+			_, err := client.CreatePix(t.Context(), 3990, "tentativa-1", juntosefaz.Pending)
+			var httpErr *juntosefaz.HTTPError
 			if !errors.As(err, &httpErr) || httpErr.StatusCode != status {
 				t.Fatalf("erro = %v; esperado HTTP %d", err, status)
 			}
@@ -128,14 +143,14 @@ func TestRejectsInvalidResponse(t *testing.T) {
 		{"ID diferente", `{"id":"payments_outro","status":"pending","environment":"staging","simulated":true}`},
 		{"fora do sandbox", `{"id":"payments_demo","status":"approved","environment":"production","simulated":false}`},
 		{"status desconhecido", `{"id":"payments_demo","status":"outro","environment":"staging","simulated":true}`},
-		{"corpo muito grande", strings.Repeat(" ", maxResponseBytes) +
+		{"corpo maior que 64 KiB", strings.Repeat(" ", 64<<10) +
 			`{"id":"payments_demo","status":"pending","environment":"staging","simulated":true}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			client := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
 				io.WriteString(w, test.body)
 			}, io.Discard)
-			if _, err := client.GetPayment(t.Context(), "payments_demo"); !errors.Is(err, ErrInvalidResponse) {
+			if _, err := client.GetPayment(t.Context(), "payments_demo"); !errors.Is(err, juntosefaz.ErrInvalidResponse) {
 				t.Fatalf("erro = %v; esperado ErrInvalidResponse", err)
 			}
 		})
@@ -154,9 +169,10 @@ func TestCreatePixTimeoutAfterHeaders(t *testing.T) {
 		w.(http.Flusher).Flush()
 		<-release
 	}, &logs)
-	client.http.Timeout = 300 * time.Millisecond
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
 
-	_, err := client.CreatePix(t.Context(), 3990, "tentativa-1", Pending)
+	_, err := client.CreatePix(ctx, 3990, "tentativa-1", juntosefaz.Pending)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("erro = %v; esperado timeout", err)
 	}
@@ -170,10 +186,10 @@ func TestRejectsInvalidInput(t *testing.T) {
 		t.Error("entrada inválida não deveria gerar requisição")
 		http.NotFound(w, r)
 	}, io.Discard)
-	if _, err := client.CreatePix(t.Context(), 0, "tentativa-1", Pending); !errors.Is(err, ErrInvalidInput) {
+	if _, err := client.CreatePix(t.Context(), 0, "tentativa-1", juntosefaz.Pending); !errors.Is(err, juntosefaz.ErrInvalidInput) {
 		t.Fatalf("criação: erro = %v; esperado ErrInvalidInput", err)
 	}
-	if _, err := client.GetPayment(t.Context(), ".."); !errors.Is(err, ErrInvalidInput) {
+	if _, err := client.GetPayment(t.Context(), ".."); !errors.Is(err, juntosefaz.ErrInvalidInput) {
 		t.Fatalf("consulta: erro = %v; esperado ErrInvalidInput", err)
 	}
 }
