@@ -48,6 +48,7 @@ func New(logger *slog.Logger, pingDatabase func(context.Context) error, sessions
 	})
 
 	registerSessionRoutes(api, sessions, publicOrigin)
+	registerProductRoutes(api)
 	registerPaymentRoutes(api, sessions, publicOrigin, checkout)
 	return accessLog(logger, mux)
 }

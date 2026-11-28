@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"errors"
 	"time"
+
+	"riso-clube-checkout/internal/domain/catalog"
 )
 
 var (
@@ -21,12 +23,6 @@ const (
 	Pending        = "pending"
 	SourcePagsmile = "pagsmile"
 )
-
-var catalogPrices = map[string]int64{
-	"cidade-em-risco": 1890,
-	"jardim-noturno":  2490,
-	"ruido-de-papel":  3990,
-}
 
 // Payment é o resultado persistido da tentativa de checkout.
 type Payment struct {
@@ -93,7 +89,7 @@ func New(store Store, source string,
 
 // Create só chama o gateway se este pedido conseguiu a reserva no banco.
 func (s *Service) Create(ctx context.Context, userID int64, key, productID, scenario string) (Payment, bool, error) {
-	price, ok := catalogPrices[productID]
+	product, ok := catalog.Find(productID)
 	if !ok || (scenario != "" && !validScenario(scenario)) {
 		return Payment{}, false, ErrInvalidInput
 	}
@@ -104,7 +100,7 @@ func (s *Service) Create(ctx context.Context, userID int64, key, productID, scen
 	isSimulation := s.source != SourcePagsmile
 	if isSimulation == (scenario != "") {
 		payment, reserved, err = s.store.Reserve(ctx, userID, key, Payment{
-			ID: rand.Text(), ProductID: productID, AmountCents: price,
+			ID: rand.Text(), ProductID: product.ID, AmountCents: product.PriceCents,
 			Scenario: scenario, Source: s.source,
 		})
 	} else {

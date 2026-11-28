@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"riso-clube-checkout/internal/domain/auth"
+	"riso-clube-checkout/internal/domain/catalog"
 	"riso-clube-checkout/internal/domain/payments"
 )
 
@@ -18,12 +19,23 @@ const (
 	paymentStatusPath = paymentDetailPath + "/refresh"
 )
 
+type catalogProductID string
+
+func (catalogProductID) Schema(_ huma.Registry) *huma.Schema {
+	products := catalog.List()
+	ids := make([]any, len(products))
+	for i, product := range products {
+		ids[i] = product.ID
+	}
+	return &huma.Schema{Type: huma.TypeString, Enum: ids}
+}
+
 type createPaymentInput struct {
 	Token string `cookie:"riso_session" required:"false" hidden:"true"`
 	Key   string `header:"Idempotency-Key" required:"true" pattern:"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$" example:"compra-01" doc:"Use a mesma chave ao repetir a mesma tentativa."`
 	Body  struct {
-		ProductID string `json:"productId" enum:"cidade-em-risco,jardim-noturno,ruido-de-papel" example:"ruido-de-papel"`
-		Scenario  string `json:"scenario,omitempty" enum:"pending,approved,declined,failed" doc:"Obrigatório no modo local; omita para criar um checkout Pagsmile."`
+		ProductID catalogProductID `json:"productId" example:"ruido-de-papel" doc:"ID retornado em GET /api/products."`
+		Scenario  string           `json:"scenario,omitempty" enum:"pending,approved,declined,failed" doc:"Obrigatório no modo local; omita para criar um checkout Pagsmile."`
 	}
 }
 
@@ -83,7 +95,7 @@ func registerPaymentRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 			return nil, sessionError(err)
 		}
 
-		payment, created, err := checkout.Create(ctx, user.ID, input.Key, input.Body.ProductID, input.Body.Scenario)
+		payment, created, err := checkout.Create(ctx, user.ID, input.Key, string(input.Body.ProductID), input.Body.Scenario)
 		switch {
 		case errors.Is(err, payments.ErrInvalidInput):
 			return nil, huma.Error422UnprocessableEntity("Informe um produto válido. Inclua scenario no modo local e omita no modo Pagsmile.")

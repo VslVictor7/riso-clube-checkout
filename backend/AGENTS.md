@@ -6,7 +6,7 @@ Use esta divisão ao organizar o backend. Mude os caminhos existentes apenas na 
 
 | Papel | Local | Responsabilidade |
 |---|---|---|
-| Domínio e casos de uso | `internal/domain/auth/` e `internal/domain/payments/` | Modelos, regras e operações de cada área. Os casos de uso coordenam as regras por meio das portas de saída. |
+| Domínio e casos de uso | `internal/domain/auth/`, `internal/domain/catalog/` e `internal/domain/payments/` | Modelos, regras e operações de cada área. Os casos de uso coordenam as regras por meio das portas de saída. |
 | Portas de entrada | Métodos dos casos de uso, no próprio módulo | Operações como `Login` e `Create` que o adaptador HTTP chama. A assinatura do método já define a entrada; use uma interface se houver necessidade concreta. |
 | Portas de saída | No módulo que usa o contrato, em `ports.go` quando a separação ajudar | O domínio declara o que precisa, como `Store` ou uma função para criar Pix. Os adaptadores satisfazem esses contratos. |
 | Adaptadores de entrada | `internal/adapters/httpapi/` | Huma e `net/http`: ler e validar requisições, obter a identidade da sessão, chamar casos de uso e traduzir resultados para HTTP e OpenAPI. |
@@ -19,6 +19,11 @@ Use esta divisão ao organizar o backend. Mude os caminhos existentes apenas na 
 - Mantenha os contratos junto de quem os consome. Evite uma pasta central `ports/`, interfaces que só repetem um tipo concreto ou wrappers que só repassam chamadas. Um método ou uma função já pode ser uma porta.
 - Deixe formatos de requisição, tags de documentação do Huma e mapeamento de erros HTTP no adaptador de entrada. Traduza entre formatos quando a fronteira exigir; reaproveite tipos quando os contratos coincidirem.
 - Preserve as regras no caso de uso e as garantias de integridade no banco. Por exemplo: o caso de uso determina o preço pelo catálogo e reserva a tentativa antes do gateway; a restrição única por usuário e chave garante a idempotência sob concorrência.
+
+## Catálogo
+
+- Mantenha o catálogo fixo em `internal/domain/catalog/` como fonte dos dados da vitrine e do preço do checkout. `GET /api/products` é público e mantém a ordem definida no catálogo, sem consultar banco ou gateway.
+- Use IDs estáveis e únicos e preços inteiros positivos em centavos de real. O checkout determina o preço no servidor e salva o valor na criação; alterações na vitrine não recalculam pagamentos já registrados. Gere os IDs aceitos no schema OpenAPI de criação a partir do mesmo catálogo.
 
 ## Regras de consumo do gateway
 
