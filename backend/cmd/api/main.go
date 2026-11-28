@@ -45,9 +45,19 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 
+	handler := httpapi.New(logger, db.PingContext, authService, cfg.PublicOrigin, paymentService)
+	if cfg.FrontendDir != "" {
+		dist, err := os.OpenRoot(cfg.FrontendDir)
+		if err != nil {
+			return errors.New("não foi possível abrir FRONTEND_DIR")
+		}
+		defer dist.Close()
+		handler = httpapi.WithStorefront(handler, dist.FS())
+	}
+
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.New(logger, db.PingContext, authService, cfg.PublicOrigin, paymentService),
+		Handler:           handler,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,

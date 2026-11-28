@@ -12,6 +12,7 @@ Riso Clube é uma loja de zines com checkout Pix hospedado no sandbox da Pagsmil
 
 - Preserve os contratos entre backend e frontend e reaproveite as ferramentas do projeto. Adicione dependências e abstrações quando resolverem uma necessidade concreta.
 - A vitrine consome `GET /api/products` pelo contrato OpenAPI. Use o `id` retornado como `productId` no checkout e formate `priceCents` para exibição em reais; não duplique produtos nem preços no frontend.
+- Estilize o frontend com Tailwind CSS e mantenha a paleta e a tipografia em `frontend/src/app/styles.css`. Preserve a identidade editorial da loja, com cores sólidas, sem gradientes ou kits de componentes.
 - Injete a configuração pelo ambiente. Use `.env.example` para documentar variáveis sem segredos. Mantenha credenciais fora do Git, dos logs e dos arquivos servidos ao navegador.
 
 ## Consumo da Pagsmile

@@ -10,9 +10,36 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"riso-clube-checkout/internal/adapters/httpapi"
 )
+
+func TestStorefrontWithAPI(t *testing.T) {
+	logger := slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))
+	api := httpapi.New(logger, nil, nil, "http://localhost:8080", nil)
+	handler := httpapi.WithStorefront(api, fstest.MapFS{
+		"index.html":      {Data: []byte("<h1>Riso Clube</h1>")},
+		"assets/index.js": {Data: []byte("export {}")},
+	})
+	for _, test := range []struct {
+		path, content string
+		status        int
+	}{
+		{"/", "<h1>Riso Clube</h1>", http.StatusOK},
+		{"/assets/index.js", "export {}", http.StatusOK},
+		{"/api/products", `"ruido-de-papel"`, http.StatusOK},
+		{"/openapi.json", `"listProducts"`, http.StatusOK},
+		{"/api/inexistente", "404", http.StatusNotFound},
+		{"/assets/inexistente.js", "404", http.StatusNotFound},
+	} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, test.path, nil))
+		if response.Code != test.status || !strings.Contains(response.Body.String(), test.content) {
+			t.Errorf("GET %s: HTTP %d; esperado %d com %q", test.path, response.Code, test.status, test.content)
+		}
+	}
+}
 
 func TestHealthAndAccessLog(t *testing.T) {
 	for _, test := range []struct {

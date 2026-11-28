@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480">
+  <defs>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <path d="M22 0H0v22" fill="none" stroke="#204c53" stroke-opacity=".38"/>
+    </pattern>
+  </defs>
+  <rect width="360" height="480" fill="#eaa357"/>
+  <rect x="16" y="16" width="328" height="448" fill="none" stroke="#25352e" stroke-width="1.5"/>
+  <text x="32" y="48" fill="#25352e" font-size="12" font-family="monospace" letter-spacing="3">CRÔNICAS URBANAS / 01</text>
+  <g fill="#25352e" font-family="Georgia, serif" font-weight="bold" font-size="64" letter-spacing="-4">
+    <text x="30" y="117">CIDADE</text><text x="30" y="177">EM RISCO</text>
+  </g>
+  <rect x="29" y="200" width="302" height="222" fill="url(#grid)"/>
+  <circle cx="264" cy="260" r="40" fill="#e15d3d"/>
+  <g fill="#255259" stroke="#25352e" stroke-width="2" stroke-linejoin="round">
+    <path d="M29 422V315l48-29v136z"/>
+    <path d="M77 422V241l63-21v202z"/>
+    <path d="M140 422V316l63-38v144z"/>
+    <path d="M203 422V335l42-26 86 23v90z"/>
+  </g>
+  <g fill="none" stroke="#f9c484" stroke-width="3">
+    <path d="M89 259l34-11m-34 32l34-11m-34 32l34-11m-34 32l34-11m-34 32l34-11m-34 32l34-11"/>
+    <path d="M155 333l29-18m-29 38l29-18m-29 38l29-18m62-19 62 17m-62 3 62 17m-62 3 62 17"/>
+  </g>
+  <text x="32" y="449" fill="#25352e" font-size="11" font-family="monospace" letter-spacing="3">RISO CLUBE / IMPRESSOS</text>
+</svg>

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480">
+  <rect width="360" height="480" fill="#243f46"/>
+  <path d="M18 18h324v444H18z" fill="none" stroke="#d5cc87"/>
+  <text x="180" y="51" fill="#f7e6b9" text-anchor="middle" font-family="monospace" font-size="11" letter-spacing="4">DESENHOS E POEMAS</text>
+  <g fill="#f7e6b9" text-anchor="middle" font-family="Georgia, serif" font-size="59" font-style="italic" letter-spacing="-3">
+    <text x="180" y="117">Jardim</text><text x="180" y="174">Noturno</text>
+  </g>
+  <path d="M217 216a43 43 0 1 0 39 66 37 37 0 0 1-39-66z" fill="#f7e6b9"/>
+  <g fill="#d5cc87">
+    <circle cx="99" cy="237" r="3"/><circle cx="275" cy="226" r="3"/>
+    <circle cx="60" cy="277" r="2.5"/><circle cx="144" cy="211" r="2.5"/><circle cx="291" cy="291" r="2.5"/>
+  </g>
+  <g fill="none" stroke="#d5cc87" stroke-width="2.8" stroke-linecap="round">
+    <path d="M176 423C171 354 137 310 102 280m85 143c11-57 37-86 71-108m-101 108c-16-35-47-54-77-55m130 55c22-26 43-34 78-43M185 400c-4-46 2-72 16-90"/>
+  </g>
+  <g fill="#9bb782">
+    <path d="M129 310c-30 6-48-3-54-22 22-4 40 3 54 22zm20 24c-7-27-1-46 13-56 10 20 5 40-13 56zm10 28c-29 0-47-11-48-31 22 1 40 13 48 31zm66-17c-1-28 9-44 28-48 3 21-8 38-28 48zm-12 27c29 4 49-5 54-23-23-3-43 5-54 23zm19 27c13-22 32-27 50-19-11 14-30 22-50 19z"/>
+  </g>
+  <text x="180" y="449" fill="#f7e6b9" text-anchor="middle" font-family="monospace" font-size="11" letter-spacing="3">RISO CLUBE / IMPRESSOS</text>
+</svg>

@@ -6,9 +6,20 @@ Loja de zines independentes com checkout Pix no sandbox da Pagsmile e um simulad
 
 1. Copie `.env.example` para `.env` e defina `POSTGRES_PASSWORD` para o banco local. `POSTGRES_DB` e `POSTGRES_USER` podem usar os valores do exemplo.
 2. Rode `docker compose up --build`.
-3. Abra o [Swagger UI](http://localhost:8080/docs) ou confira `curl.exe -i http://localhost:8080/health` no Windows (`curl` no Linux).
+3. Abra a [vitrine](http://localhost:8080/) ou o [Swagger UI](http://localhost:8080/docs). O Go serve o Vite compilado e a API pela mesma origem.
 
 `GET /health` responde `200` quando o PostgreSQL está acessível e `503` com Problem Details se a conexão falhar. O OpenAPI fica em `/openapi.json`. Em `docker compose logs -f app`, procure o valor de `X-Request-ID` retornado para localizar o registro da chamada.
+
+## Desenvolvimento da vitrine
+
+Com a API rodando em `http://localhost:8080`, use Node.js 24 e rode na pasta `frontend/`:
+
+```bash
+npm ci
+npm run dev
+```
+
+Abra `http://localhost:5173`. O Vite encaminha `/api` para o Go. Rode `npm run generate:api` quando o OpenAPI mudar: o Orval atualiza `src/shared/api/generated.ts` com os tipos, as funções `fetch` e os hooks e chaves do TanStack Query. O arquivo gerado está no Git para que o build funcione sem uma API rodando. `npm run lint` e `npm run build` verificam o frontend.
 
 ## Conta de demonstração
 
@@ -43,4 +54,4 @@ Para executar também o teste de concorrência, persistência e acesso por conta
 
 ## Uso de IA
 
-O OpenCode auxiliou no planejamento, na implementação do backend, na documentação OpenAPI e nos testes locais. O candidato definiu as escolhas de arquitetura, revisou as etapas anteriores e executou o teste avulso da Pagsmile no sandbox. Ele confirmou a criação do checkout e a consulta do mesmo pedido com status `INITIAL`; o teste não verificou a liquidação do Pix nem a entrega de webhooks.
+O OpenCode auxiliou no planejamento, na implementação do backend, na documentação OpenAPI e nos testes locais. Também auxiliou na criação da vitrine, das capas vetoriais e na configuração do Orval e do build Docker. O candidato definiu as escolhas de arquitetura, revisou as etapas anteriores e executou o teste avulso da Pagsmile no sandbox. Ele confirmou a criação e consulta do checkout pelo Riso Clube, que retornou `pending`; a liquidação do Pix e a entrega de webhooks ainda não foram verificadas.

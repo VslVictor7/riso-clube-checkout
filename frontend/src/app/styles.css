@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f7f1e6;
+  --color-ink: #29231e;
+  --color-muted: #66584b;
+  --color-accent: #a63722;
+  --color-line: #d7c9b7;
+  --color-focus: #176365;
+  --color-shelf: #fdf8ef;
+  --font-sans: "Segoe UI", system-ui, sans-serif;
+  --font-display: Georgia, "Times New Roman", serif;
+  --breakpoint-xs: 26rem;
+}
+
+@layer base {
+  body {
+    @apply bg-paper font-sans text-ink [font-synthesis:none];
+  }
+
+  :focus-visible {
+    @apply outline-3 outline-offset-4 outline-focus;
+  }
+}
+
+@utility page-width {
+  @apply mx-auto w-[calc(100%-2rem)] max-w-288 md:w-[calc(100%-3rem)];
+}
+
+@utility eyebrow {
+  @apply text-[.73rem] leading-normal font-[750] tracking-[.135em] text-accent uppercase;
+}
+
+@utility store-action {
+  @apply inline-flex min-h-11 items-center justify-center gap-[1.1rem] rounded-[.15rem]
+    border border-ink bg-ink px-[1.05rem] py-[.65rem] text-[.9rem] font-[650] text-paper
+    hover:border-accent hover:bg-accent disabled:opacity-70;
+}

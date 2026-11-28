@@ -15,6 +15,7 @@ import (
 type Config struct {
 	HTTPAddr            string
 	PublicOrigin        string
+	FrontendDir         string
 	Database            *pgx.ConnConfig
 	DemoEmail           string
 	DemoPassword        string
@@ -63,7 +64,7 @@ func Load() (Config, error) {
 		return Config{}, errors.New("PAYMENT_GATEWAY deve ser local ou pagsmile")
 	}
 	cfg := Config{
-		HTTPAddr: addr, PublicOrigin: origin, Database: database,
+		HTTPAddr: addr, PublicOrigin: origin, FrontendDir: os.Getenv("FRONTEND_DIR"), Database: database,
 		DemoEmail: demoEmail, DemoPassword: demoPassword,
 		PaymentMode: mode,
 	}
