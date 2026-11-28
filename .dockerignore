@@ -1,3 +1,4 @@
 .git
 .env*
 PLAN.local.md
+/postgres_data

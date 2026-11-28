@@ -8,6 +8,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
+	"riso-clube-checkout/internal/auth"
 )
 
 type healthResponse struct {
@@ -17,7 +19,7 @@ type healthResponse struct {
 }
 
 // New registra a API e instrumenta o roteador para também registrar os erros de roteamento.
-func New(logger *slog.Logger, pingDatabase func(context.Context) error) http.Handler {
+func New(logger *slog.Logger, pingDatabase func(context.Context) error, sessions *auth.Service, publicOrigin string) http.Handler {
 	mux := http.NewServeMux()
 	config := huma.DefaultConfig("Riso Clube", "0.1.0")
 	config.DocsRenderer = huma.DocsRendererSwaggerUI
@@ -44,5 +46,6 @@ func New(logger *slog.Logger, pingDatabase func(context.Context) error) http.Han
 		return response, nil
 	})
 
+	registerSessionRoutes(api, sessions, publicOrigin)
 	return accessLog(logger, mux)
 }

@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 
 	"github.com/jackc/pgx/v5"
@@ -10,8 +11,11 @@ import (
 
 // Config reúne a configuração lida na inicialização.
 type Config struct {
-	HTTPAddr string
-	Database *pgx.ConnConfig
+	HTTPAddr     string
+	PublicOrigin string
+	Database     *pgx.ConnConfig
+	DemoEmail    string
+	DemoPassword string
 }
 
 // Load valida as variáveis fornecidas pelo ambiente do processo.
@@ -32,5 +36,21 @@ func Load() (Config, error) {
 	if addr == "" {
 		addr = ":8080"
 	}
-	return Config{HTTPAddr: addr, Database: database}, nil
+	origin := os.Getenv("PUBLIC_ORIGIN")
+	if origin == "" {
+		origin = "http://localhost:8080"
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Hostname() == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") ||
+		origin != parsed.Scheme+"://"+parsed.Host {
+		return Config{}, errors.New("PUBLIC_ORIGIN deve conter apenas esquema, host e porta opcional")
+	}
+	demoEmail, demoPassword := os.Getenv("DEMO_EMAIL"), os.Getenv("DEMO_PASSWORD")
+	if (demoEmail == "") != (demoPassword == "") {
+		return Config{}, errors.New("configure DEMO_EMAIL e DEMO_PASSWORD juntos")
+	}
+	return Config{
+		HTTPAddr: addr, PublicOrigin: origin, Database: database,
+		DemoEmail: demoEmail, DemoPassword: demoPassword,
+	}, nil
 }

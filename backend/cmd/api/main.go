@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -12,8 +13,10 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 
+	"riso-clube-checkout/internal/auth"
 	"riso-clube-checkout/internal/config"
 	"riso-clube-checkout/internal/httpapi"
+	"riso-clube-checkout/internal/postgres"
 )
 
 func main() {
@@ -36,9 +39,14 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	db := stdlib.OpenDB(*cfg.Database)
 	defer db.Close()
 
+	authService := auth.New(postgres.NewAuthStore(db, logger))
+	if err := prepareDatabase(ctx, db, authService, cfg); err != nil {
+		return err
+	}
+
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.New(logger, db.PingContext),
+		Handler:           httpapi.New(logger, db.PingContext, authService, cfg.PublicOrigin),
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -63,4 +71,21 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		defer cancel()
 		return server.Shutdown(shutdownCtx)
 	}
+}
+
+func prepareDatabase(ctx context.Context, db *sql.DB, sessions *auth.Service, cfg config.Config) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := postgres.Migrate(ctx, db); err != nil {
+		return errors.New("não foi possível aplicar as migrações do PostgreSQL")
+	}
+	if cfg.DemoEmail != "" {
+		if err := sessions.ProvisionDemo(ctx, cfg.DemoEmail, cfg.DemoPassword); err != nil {
+			if errors.Is(err, auth.ErrInvalidInput) {
+				return errors.New("DEMO_EMAIL inválido ou DEMO_PASSWORD fora do intervalo de 12 a 128 bytes")
+			}
+			return errors.New("não foi possível provisionar a conta demo")
+		}
+	}
+	return nil
 }

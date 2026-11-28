@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"regexp"
 	"time"
+
+	"riso-clube-checkout/internal/requestlog"
 )
 
 var cloudflareRay = regexp.MustCompile(`^[[:xdigit:]]{16}-[A-Z]{3}$`)
@@ -16,6 +18,7 @@ func accessLog(logger *slog.Logger, next http.Handler) http.Handler {
 		start := time.Now()
 		id := rand.Text()
 		w.Header().Set("X-Request-ID", id)
+		r = r.WithContext(requestlog.WithID(r.Context(), id))
 
 		writer := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(writer, r)

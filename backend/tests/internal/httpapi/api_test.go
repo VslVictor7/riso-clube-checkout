@@ -29,7 +29,7 @@ func TestHealthAndAccessLog(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var logs bytes.Buffer
 			logger := slog.New(slog.NewJSONHandler(&logs, nil))
-			handler := httpapi.New(logger, func(context.Context) error { return test.dbError })
+			handler := httpapi.New(logger, func(context.Context) error { return test.dbError }, nil, "http://localhost:8080")
 
 			request := httptest.NewRequest(http.MethodGet, test.path+"?secret=private-query", nil)
 			request.Header.Set("Authorization", "Bearer private-token")
