@@ -12,6 +12,9 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"riso-clube-checkout/internal/domain/payments"
+	"riso-clube-checkout/internal/requestlog"
 )
 
 const (
@@ -86,6 +89,12 @@ func NewClient(token string, logger *slog.Logger, transport http.RoundTripper) (
 	}, nil
 }
 
+// CreatePayment adapta o contrato de criação do checkout para a API do sandbox.
+func (c *Client) CreatePayment(ctx context.Context, amountCents int64, reference, scenario string) (payments.GatewayResult, error) {
+	result, err := c.CreatePix(ctx, amountCents, reference, Status(scenario))
+	return payments.GatewayResult{ID: result.ID, Status: string(result.Status), PixCode: result.PixCode}, err
+}
+
 // CreatePix solicita um Pix simulado para uma referência definida pela aplicação.
 func (c *Client) CreatePix(ctx context.Context, amountCents int64, reference string, scenario Status) (Payment, error) {
 	if amountCents <= 0 || strings.TrimSpace(reference) == "" || !scenario.valid() {
@@ -137,6 +146,7 @@ func (c *Client) request(ctx context.Context, method, id string, body io.Reader)
 			slog.String("gateway", "juntos_se_faz"),
 			slog.String("method", method),
 			slog.Int64("duration_ms", time.Since(start).Milliseconds()),
+			slog.String("request_id", requestlog.ID(ctx)),
 		}
 		if status != 0 {
 			fields = append(fields, slog.Int("provider_status", status))

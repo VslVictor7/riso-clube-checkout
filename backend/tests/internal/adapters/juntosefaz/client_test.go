@@ -15,7 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"riso-clube-checkout/internal/juntosefaz"
+	"riso-clube-checkout/internal/adapters/juntosefaz"
+	"riso-clube-checkout/internal/domain/payments"
 )
 
 const (
@@ -84,8 +85,8 @@ func TestCreatePixAndGetPayment(t *testing.T) {
 		}
 	}, io.Discard)
 
-	created, err := client.CreatePix(t.Context(), 3990, "tentativa-1", juntosefaz.Declined)
-	if want := (juntosefaz.Payment{ID: id, Status: juntosefaz.Declined, PixCode: pix}); err != nil || created != want {
+	created, err := client.CreatePayment(t.Context(), 3990, "tentativa-1", "declined")
+	if want := (payments.GatewayResult{ID: id, Status: "declined", PixCode: pix}); err != nil || created != want {
 		t.Fatalf("criação = %+v, erro = %v; esperado %+v", created, err, want)
 	}
 	got, err := client.GetPayment(t.Context(), created.ID)

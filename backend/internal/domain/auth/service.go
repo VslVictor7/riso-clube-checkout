@@ -24,8 +24,8 @@ const SessionTTL = 12 * time.Hour
 
 // User identifica a conta, sem seus dados de autenticação.
 type User struct {
-	ID    int64  `json:"id" doc:"Identificador da conta." example:"1"`
-	Email string `json:"email" doc:"E-mail da conta." format:"email" example:"demo@example.com"`
+	ID    int64
+	Email string
 }
 
 // Credentials são os dados necessários para verificar uma senha.

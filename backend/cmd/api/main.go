@@ -13,10 +13,10 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"riso-clube-checkout/internal/auth"
+	"riso-clube-checkout/internal/adapters/httpapi"
+	"riso-clube-checkout/internal/adapters/postgres"
 	"riso-clube-checkout/internal/config"
-	"riso-clube-checkout/internal/httpapi"
-	"riso-clube-checkout/internal/postgres"
+	"riso-clube-checkout/internal/domain/auth"
 )
 
 func main() {
@@ -40,13 +40,17 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	defer db.Close()
 
 	authService := auth.New(postgres.NewAuthStore(db, logger))
+	paymentService, err := newPayments(db, logger, cfg)
+	if err != nil {
+		return err
+	}
 	if err := prepareDatabase(ctx, db, authService, cfg); err != nil {
 		return err
 	}
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.New(logger, db.PingContext, authService, cfg.PublicOrigin),
+		Handler:           httpapi.New(logger, db.PingContext, authService, cfg.PublicOrigin, paymentService),
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,

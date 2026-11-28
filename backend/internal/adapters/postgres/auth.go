@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"time"
 
-	"riso-clube-checkout/internal/auth"
-	"riso-clube-checkout/internal/postgres/dbsql"
+	"riso-clube-checkout/internal/adapters/postgres/dbsql"
+	"riso-clube-checkout/internal/domain/auth"
 	"riso-clube-checkout/internal/requestlog"
 )
 
@@ -24,14 +24,14 @@ func NewAuthStore(db *sql.DB, logger *slog.Logger) *AuthStore {
 }
 
 func (s *AuthStore) InsertDemoUser(ctx context.Context, email string, salt, hash []byte) (err error) {
-	defer s.logQuery(ctx, "insert_demo_user", time.Now(), &err)
+	defer logQuery(ctx, s.logger, "insert_demo_user", time.Now(), &err)
 	return s.queries.InsertDemoUser(ctx, dbsql.InsertDemoUserParams{
 		Email: email, PasswordSalt: salt, PasswordHash: hash,
 	})
 }
 
 func (s *AuthStore) FindCredentials(ctx context.Context, email string) (_ auth.Credentials, err error) {
-	defer s.logQuery(ctx, "find_credentials", time.Now(), &err)
+	defer logQuery(ctx, s.logger, "find_credentials", time.Now(), &err)
 	row, err := s.queries.FindCredentials(ctx, email)
 	if errors.Is(err, sql.ErrNoRows) {
 		return auth.Credentials{}, auth.ErrUnauthorized
@@ -40,14 +40,14 @@ func (s *AuthStore) FindCredentials(ctx context.Context, email string) (_ auth.C
 }
 
 func (s *AuthStore) InsertSession(ctx context.Context, tokenHash []byte, userID int64, expiresAt time.Time) (err error) {
-	defer s.logQuery(ctx, "insert_session", time.Now(), &err)
+	defer logQuery(ctx, s.logger, "insert_session", time.Now(), &err)
 	return s.queries.InsertSession(ctx, dbsql.InsertSessionParams{
 		TokenHash: tokenHash, UserID: userID, ExpiresAt: expiresAt,
 	})
 }
 
 func (s *AuthStore) FindSessionUser(ctx context.Context, tokenHash []byte) (_ auth.User, err error) {
-	defer s.logQuery(ctx, "find_session_user", time.Now(), &err)
+	defer logQuery(ctx, s.logger, "find_session_user", time.Now(), &err)
 	row, err := s.queries.FindSessionUser(ctx, tokenHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return auth.User{}, auth.ErrUnauthorized
@@ -56,20 +56,20 @@ func (s *AuthStore) FindSessionUser(ctx context.Context, tokenHash []byte) (_ au
 }
 
 func (s *AuthStore) DeleteSession(ctx context.Context, tokenHash []byte) (err error) {
-	defer s.logQuery(ctx, "delete_session", time.Now(), &err)
+	defer logQuery(ctx, s.logger, "delete_session", time.Now(), &err)
 	return s.queries.DeleteSession(ctx, tokenHash)
 }
 
-func (s *AuthStore) logQuery(ctx context.Context, operation string, start time.Time, err *error) {
+func logQuery(ctx context.Context, logger *slog.Logger, operation string, start time.Time, err *error) {
 	outcome := "ok"
 	level := slog.LevelInfo
 	switch {
-	case errors.Is(*err, auth.ErrUnauthorized):
+	case errors.Is(*err, auth.ErrUnauthorized), errors.Is(*err, sql.ErrNoRows):
 		outcome = "not_found"
 	case *err != nil:
 		outcome = "error"
 		level = slog.LevelError
 	}
-	s.logger.Log(ctx, level, "db.query", "operation", operation, "outcome", outcome,
+	logger.Log(ctx, level, "db.query", "operation", operation, "outcome", outcome,
 		"duration_ms", time.Since(start).Milliseconds(), "request_id", requestlog.ID(ctx))
 }

@@ -1,6 +1,6 @@
 # Riso Clube
 
-Loja de zines independentes com checkout Pix em sandbox, planejado para o gateway Juntos Se Faz.
+Loja de zines independentes com checkout Pix simulado e integração com o sandbox do Juntos Se Faz.
 
 ## Execução local
 
@@ -16,8 +16,18 @@ Preencha `DEMO_EMAIL` e `DEMO_PASSWORD` no `.env` antes de subir o Compose. A se
 
 No Swagger, use `POST /api/auth/session` com `email` e `password`. O navegador guarda o cookie `HttpOnly`; use `GET /api/auth/session` para consultar a conta e `DELETE /api/auth/session` para revogar a sessão. A sessão expira em 12 horas. Abra a aplicação pela origem definida em `PUBLIC_ORIGIN` (por padrão `http://localhost:8080`); no deploy, configure a origem pública HTTPS para ativar o cookie `Secure`.
 
+## Criar um Pix simulado
+
+No Swagger, faça login e envie `POST /api/payments` com `Idempotency-Key: compra-01` e o corpo `{"productId":"ruido-de-papel","scenario":"approved"}`. A API calcula o preço em centavos. Uma nova tentativa com resultado do simulador retorna `201`, inclusive se recusada; o código Pix retornado não é pagável.
+
+Use a mesma chave para repetir a tentativa: `200` devolve o resultado já salvo, `202` indica processamento ou resultado sem confirmação, e `409` indica que a chave já foi usada com outro produto ou cenário. Em caso de `502`, repita com a mesma chave para recuperar a tentativa sem chamar o provedor de novo.
+
+`PAYMENT_GATEWAY=local` é o padrão e roda a simulação sem rede. Para usar o Juntos Se Faz, configure `PAYMENT_GATEWAY=sandbox` junto de `JUNTOS_SE_FAZ_TOKEN` no backend. A resposta indica a origem em `source`. A validação no sandbox está pendente; os testes usam dados fictícios e simulação local.
+
 ## Verificação
 
 Na pasta `backend/`, rode `go test ./...`. A suíte em `backend/tests/` cobre a saúde da API, os logs de acesso, a rejeição segura de solicitações de login e o cliente do Juntos Se Faz com um servidor HTTP local.
 
 Para regenerar as consultas do sqlc, rode `sqlc generate` em `backend/` com sqlc `1.31.1`.
+
+Para executar também o teste de concorrência e persistência do checkout, aponte `TEST_POSTGRES_DSN` para um PostgreSQL de teste com permissão de criar schemas e rode `go test ./tests/internal/adapters/httpapi -run TestPaymentCreationWithPostgres`. O teste aplica as migrações em um schema temporário e não chama o Juntos Se Faz.

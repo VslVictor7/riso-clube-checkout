@@ -8,6 +8,20 @@ import (
 	"time"
 )
 
+type Payment struct {
+	ID             string
+	UserID         int64
+	IdempotencyKey string
+	ProductID      string
+	AmountCents    int64
+	Scenario       string
+	Source         string
+	Status         string
+	ProviderID     string
+	PixCode        string
+	CreatedAt      time.Time
+}
+
 type Session struct {
 	TokenHash []byte
 	UserID    int64

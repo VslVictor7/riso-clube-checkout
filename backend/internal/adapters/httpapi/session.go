@@ -14,7 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
-	"riso-clube-checkout/internal/auth"
+	"riso-clube-checkout/internal/domain/auth"
 )
 
 const (
@@ -31,9 +31,15 @@ type sessionInput struct {
 	Token string `cookie:"riso_session" required:"false" hidden:"true"`
 }
 
+// User é a representação HTTP da conta autenticada.
+type User struct {
+	ID    int64  `json:"id" doc:"Identificador da conta." example:"1"`
+	Email string `json:"email" doc:"E-mail da conta." format:"email" example:"demo@example.com"`
+}
+
 type loginOutput struct {
 	SetCookie http.Cookie `header:"Set-Cookie" doc:"Cookie necessário para acessar a sessão."`
-	Body      auth.User
+	Body      User
 }
 
 type logoutOutput struct {
@@ -42,28 +48,7 @@ type logoutOutput struct {
 
 func registerSessionRoutes(api huma.API, sessions *auth.Service, publicOrigin string) {
 	secure := strings.HasPrefix(publicOrigin, "https://")
-	crossOrigin := http.NewCrossOriginProtection()
-	noStore := func(ctx huma.Context, next func(huma.Context)) {
-		ctx.SetHeader("Cache-Control", "no-store")
-		next(ctx)
-	}
-	checkOrigin := func(ctx huma.Context, next func(huma.Context)) {
-		r, _ := humago.Unwrap(ctx)
-		origin := r.Header.Get("Origin")
-		if (origin != "" && origin != publicOrigin) || crossOrigin.Check(r) != nil {
-			_ = huma.WriteErr(api, ctx, http.StatusForbidden, "Origem da requisição não permitida.")
-			return
-		}
-		next(ctx)
-	}
-	requireJSON := func(ctx huma.Context, next func(huma.Context)) {
-		mediaType, _, err := mime.ParseMediaType(ctx.Header("Content-Type"))
-		if err != nil || mediaType != "application/json" {
-			_ = huma.WriteErr(api, ctx, http.StatusUnsupportedMediaType, "Envie o corpo como application/json.")
-			return
-		}
-		next(ctx)
-	}
+	checkOrigin := sameOrigin(api, publicOrigin)
 
 	api.OpenAPI().Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 		"sessionCookie": {Type: "apiKey", In: "cookie", Name: sessionCookie},
@@ -78,7 +63,7 @@ func registerSessionRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 		MaxBodyBytes:     4 << 10,
 		SkipValidateBody: true,
 		Errors:           []int{400, 401, 403, 406, 408, 413, 415, 422, 429, 500},
-		Middlewares:      huma.Middlewares{noStore, checkOrigin, requireJSON},
+		Middlewares:      huma.Middlewares{noStore, checkOrigin, requireJSON(api)},
 	}, func(ctx context.Context, input *struct {
 		RawBody []byte `contentType:"application/json"`
 	}) (*loginOutput, error) {
@@ -95,7 +80,7 @@ func registerSessionRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 		}
 		return &loginOutput{
 			SetCookie: newSessionCookie(token, int(auth.SessionTTL/time.Second), secure),
-			Body:      user,
+			Body:      User(user),
 		}, nil
 	})
 	api.OpenAPI().Paths[sessionPath].Post.RequestBody.Content["application/json"].Schema =
@@ -110,12 +95,12 @@ func registerSessionRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 		Security:    []map[string][]string{{"sessionCookie": {}}},
 		Errors:      []int{401, 406, 500},
 		Middlewares: huma.Middlewares{noStore},
-	}, func(ctx context.Context, input *sessionInput) (*struct{ Body auth.User }, error) {
+	}, func(ctx context.Context, input *sessionInput) (*struct{ Body User }, error) {
 		user, err := sessions.CurrentUser(ctx, input.Token)
 		if err != nil {
 			return nil, sessionError(err)
 		}
-		return &struct{ Body auth.User }{Body: user}, nil
+		return &struct{ Body User }{Body: User(user)}, nil
 	})
 
 	huma.Register(api, huma.Operation{
@@ -135,6 +120,35 @@ func registerSessionRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 		}
 		return &logoutOutput{SetCookie: newSessionCookie("", -1, secure)}, nil
 	})
+}
+
+func noStore(ctx huma.Context, next func(huma.Context)) {
+	ctx.SetHeader("Cache-Control", "no-store")
+	next(ctx)
+}
+
+func sameOrigin(api huma.API, publicOrigin string) func(huma.Context, func(huma.Context)) {
+	crossOrigin := http.NewCrossOriginProtection()
+	return func(ctx huma.Context, next func(huma.Context)) {
+		r, _ := humago.Unwrap(ctx)
+		origin := r.Header.Get("Origin")
+		if (origin != "" && origin != publicOrigin) || crossOrigin.Check(r) != nil {
+			_ = huma.WriteErr(api, ctx, http.StatusForbidden, "Origem da requisição não permitida.")
+			return
+		}
+		next(ctx)
+	}
+}
+
+func requireJSON(api huma.API) func(huma.Context, func(huma.Context)) {
+	return func(ctx huma.Context, next func(huma.Context)) {
+		mediaType, _, err := mime.ParseMediaType(ctx.Header("Content-Type"))
+		if err != nil || mediaType != "application/json" {
+			_ = huma.WriteErr(api, ctx, http.StatusUnsupportedMediaType, "Envie o corpo como application/json.")
+			return
+		}
+		next(ctx)
+	}
 }
 
 func newSessionCookie(token string, maxAge int, secure bool) http.Cookie {

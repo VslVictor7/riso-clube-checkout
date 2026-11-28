@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"riso-clube-checkout/internal/httpapi"
+	"riso-clube-checkout/internal/adapters/httpapi"
 )
 
 func TestLoginRejectsUnsafeRequestsWithoutEchoingPassword(t *testing.T) {
 	const origin = "https://riso.example"
 	const secret = "private-password-fixture"
 	handler := httpapi.New(slog.New(slog.NewJSONHandler(io.Discard, nil)),
-		func(context.Context) error { return nil }, nil, origin)
+		func(context.Context) error { return nil }, nil, origin, nil)
 
 	for _, test := range []struct {
 		name, origin, contentType, body string

@@ -16,6 +16,8 @@ type Config struct {
 	Database     *pgx.ConnConfig
 	DemoEmail    string
 	DemoPassword string
+	PaymentMode  string
+	GatewayToken string
 }
 
 // Load valida as variáveis fornecidas pelo ambiente do processo.
@@ -49,8 +51,16 @@ func Load() (Config, error) {
 	if (demoEmail == "") != (demoPassword == "") {
 		return Config{}, errors.New("configure DEMO_EMAIL e DEMO_PASSWORD juntos")
 	}
+	mode := os.Getenv("PAYMENT_GATEWAY")
+	if mode == "" {
+		mode = "local"
+	}
+	if mode != "local" && mode != "sandbox" {
+		return Config{}, errors.New("PAYMENT_GATEWAY deve ser local ou sandbox")
+	}
 	return Config{
 		HTTPAddr: addr, PublicOrigin: origin, Database: database,
 		DemoEmail: demoEmail, DemoPassword: demoPassword,
+		PaymentMode: mode, GatewayToken: os.Getenv("JUNTOS_SE_FAZ_TOKEN"),
 	}, nil
 }

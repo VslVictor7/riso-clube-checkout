@@ -2,7 +2,7 @@ services:
   app:
     build: .
     environment:
-      PGHOST: db
+      PGHOST: postgres
       PGDATABASE: ${POSTGRES_DB:-riso_clube}
       PGUSER: ${POSTGRES_USER:-riso_clube}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD no arquivo .env}
@@ -10,16 +10,19 @@ services:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
       DEMO_EMAIL: ${DEMO_EMAIL:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-local}
+      JUNTOS_SE_FAZ_TOKEN: ${JUNTOS_SE_FAZ_TOKEN:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
-      db:
+      postgres:
         condition: service_healthy
     logging:
       driver: local
 
-  db:
+  postgres:
     image: postgres:19-alpine3.24
+    container_name: postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-riso_clube}
       POSTGRES_USER: ${POSTGRES_USER:-riso_clube}
