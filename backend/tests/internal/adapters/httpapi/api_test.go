@@ -19,8 +19,9 @@ func TestStorefrontWithAPI(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))
 	api := httpapi.New(logger, nil, nil, "http://localhost:8080", nil)
 	handler := httpapi.WithStorefront(api, fstest.MapFS{
-		"index.html":      {Data: []byte("<h1>Riso Clube</h1>")},
-		"assets/index.js": {Data: []byte("export {}")},
+		"index.html":                {Data: []byte("<h1>Riso Clube</h1>")},
+		"assets/index.js":           {Data: []byte("export {}")},
+		"covers/ruido-de-papel.svg": {Data: []byte("<svg/>")},
 	})
 	for _, test := range []struct {
 		path, content string
@@ -28,10 +29,12 @@ func TestStorefrontWithAPI(t *testing.T) {
 	}{
 		{"/", "<h1>Riso Clube</h1>", http.StatusOK},
 		{"/assets/index.js", "export {}", http.StatusOK},
+		{"/covers/ruido-de-papel.svg", "<svg/>", http.StatusOK},
 		{"/api/products", `"ruido-de-papel"`, http.StatusOK},
 		{"/openapi.json", `"listProducts"`, http.StatusOK},
 		{"/api/inexistente", "404", http.StatusNotFound},
 		{"/assets/inexistente.js", "404", http.StatusNotFound},
+		{"/covers/inexistente.svg", "404", http.StatusNotFound},
 	} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, test.path, nil))

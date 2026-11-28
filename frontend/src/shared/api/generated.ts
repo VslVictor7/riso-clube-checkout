@@ -191,6 +191,8 @@ export interface Payment {
 }
 
 export interface Product {
+  /** Caminho da capa na mesma origem da loja, quando disponível. */
+  coverUrl?: string;
   /** Descrição do zine na vitrine. */
   description: string;
   /** Identificador usado como productId no checkout. */

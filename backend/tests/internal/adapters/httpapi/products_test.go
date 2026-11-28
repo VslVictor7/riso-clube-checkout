@@ -32,6 +32,7 @@ func TestPublicCatalog(t *testing.T) {
 		Name        string `json:"name"`
 		Description string `json:"description"`
 		PriceCents  int64  `json:"priceCents"`
+		CoverURL    string `json:"coverUrl"`
 	}
 	get("/api/products", &products)
 	wantIDs := []string{"cidade-em-risco", "jardim-noturno", "ruido-de-papel"}
@@ -40,7 +41,8 @@ func TestPublicCatalog(t *testing.T) {
 		t.Fatalf("catálogo veio com %d produtos; esperado %d", len(products), len(wantIDs))
 	}
 	for i, product := range products {
-		if product.ID != wantIDs[i] || product.PriceCents != wantPrices[i] || product.Name == "" || product.Description == "" {
+		if product.ID != wantIDs[i] || product.PriceCents != wantPrices[i] || product.Name == "" || product.Description == "" ||
+			product.CoverURL != "/covers/"+wantIDs[i]+".svg" {
 			t.Errorf("produto na posição %d: %+v", i, product)
 		}
 	}
@@ -65,6 +67,7 @@ func TestPublicCatalog(t *testing.T) {
 			Schemas map[string]struct {
 				Properties map[string]struct {
 					Enum []string `json:"enum"`
+					Type any      `json:"type"`
 				} `json:"properties"`
 			} `json:"schemas"`
 		} `json:"components"`
@@ -77,5 +80,8 @@ func TestPublicCatalog(t *testing.T) {
 	}
 	if ids := spec.Components.Schemas["CreatePaymentInputBody"].Properties["productId"].Enum; !slices.Equal(ids, wantIDs) {
 		t.Fatalf("IDs documentados para o checkout = %v; esperado %v", ids, wantIDs)
+	}
+	if field := spec.Components.Schemas["Product"].Properties["coverUrl"]; field.Type != "string" {
+		t.Fatalf("coverUrl ausente ou com tipo inesperado no OpenAPI: %+v", field)
 	}
 }

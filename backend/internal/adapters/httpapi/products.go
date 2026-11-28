@@ -15,6 +15,7 @@ type Product struct {
 	Name        string `json:"name" doc:"Nome do zine." example:"Ruído de Papel"`
 	Description string `json:"description" doc:"Descrição do zine na vitrine."`
 	PriceCents  int64  `json:"priceCents" doc:"Preço atual em centavos de real." example:"3990"`
+	CoverURL    string `json:"coverUrl,omitempty" format:"uri-reference" doc:"Caminho da capa na mesma origem da loja, quando disponível." example:"/covers/ruido-de-papel.svg"`
 }
 
 type productListOutput struct {

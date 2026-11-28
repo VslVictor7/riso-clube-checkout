@@ -23,6 +23,7 @@ Use esta divisão ao organizar o backend. Mude os caminhos existentes apenas na 
 ## Catálogo
 
 - Mantenha o catálogo fixo em `internal/domain/catalog/` como fonte dos dados da vitrine e do preço do checkout. `GET /api/products` é público e mantém a ordem definida no catálogo, sem consultar banco ou gateway.
+- Para associar uma capa a um zine, use `coverUrl` com o caminho `/covers/<arquivo>` na mesma origem. Deixe o campo ausente quando não houver capa.
 - Use IDs estáveis e únicos e preços inteiros positivos em centavos de real. O checkout determina o preço no servidor e salva o valor na criação; alterações na vitrine não recalculam pagamentos já registrados. Gere os IDs aceitos no schema OpenAPI de criação a partir do mesmo catálogo.
 
 ## Regras de consumo do gateway

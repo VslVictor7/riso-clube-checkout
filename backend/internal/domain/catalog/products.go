@@ -8,12 +8,25 @@ type Product struct {
 	Name        string
 	Description string
 	PriceCents  int64
+	CoverURL    string
 }
 
 var products = []Product{
-	{ID: "cidade-em-risco", Name: "Cidade em Risco", Description: "Crônicas ilustradas sobre ruas, fachadas e pequenos encontros na cidade.", PriceCents: 1890},
-	{ID: "jardim-noturno", Name: "Jardim Noturno", Description: "Desenhos e poemas sobre um jardim que ganha vida depois que escurece.", PriceCents: 2490},
-	{ID: "ruido-de-papel", Name: "Ruído de Papel", Description: "Colagens e experimentos gráficos feitos com recortes e sobras de impressão.", PriceCents: 3990},
+	{
+		ID: "cidade-em-risco", Name: "Cidade em Risco", PriceCents: 1890,
+		Description: "Crônicas ilustradas sobre ruas, fachadas e pequenos encontros na cidade.",
+		CoverURL:    "/covers/cidade-em-risco.svg",
+	},
+	{
+		ID: "jardim-noturno", Name: "Jardim Noturno", PriceCents: 2490,
+		Description: "Desenhos e poemas sobre um jardim que ganha vida depois que escurece.",
+		CoverURL:    "/covers/jardim-noturno.svg",
+	},
+	{
+		ID: "ruido-de-papel", Name: "Ruído de Papel", PriceCents: 3990,
+		Description: "Colagens e experimentos gráficos feitos com recortes e sobras de impressão.",
+		CoverURL:    "/covers/ruido-de-papel.svg",
+	},
 }
 
 // List devolve uma cópia do catálogo, na ordem da vitrine.

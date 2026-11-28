@@ -1,17 +1,10 @@
-import { useListProducts } from '../../shared/api/generated'
-import { covers } from './covers'
+import { useCatalog } from './use-catalog'
 
 const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const messageBox = 'border border-line p-5 text-muted'
 
 export function CatalogSection() {
-  const products = useListProducts({
-    query: {
-      select: (response) => response.data,
-      staleTime: 60_000,
-      retry: 1,
-    },
-  })
+  const products = useCatalog()
 
   return (
     <section className="border-t border-line bg-shelf py-[clamp(2.2rem,5vw,4rem)]" id="catalogo" aria-labelledby="catalog-title">
@@ -38,25 +31,22 @@ export function CatalogSection() {
           <p className={messageBox}>A prateleira está vazia por enquanto.</p>
         ) : (
           <ul className="grid list-none gap-x-[clamp(1rem,3vw,2rem)] gap-y-[1.7rem] min-[34rem]:grid-cols-2 md:grid-cols-3" role="list">
-            {products.data.map((product) => {
-              const cover = covers[product.id]
-              return (
-                <li key={product.id}>
-                  <div className="mb-[.95rem] grid aspect-[1.12] place-items-center overflow-hidden border border-line bg-[#ede4d6]">
-                    {cover ? (
-                      <img className="h-auto w-[55%] border border-ink shadow-[.29rem_.33rem_0_#29231e27]" src={cover} alt={`Capa de ${product.name}`} width="360" height="480" />
-                    ) : (
-                      <span className="font-display text-5xl font-bold text-accent" aria-hidden="true">RC</span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-[.7rem] gap-y-[.35rem]">
-                    <h3 className="font-display text-[clamp(1.35rem,2.25vw,1.85rem)] leading-[1.1] tracking-[-.035em]">{product.name}</h3>
-                    <p className="text-[.91rem] font-[750] whitespace-nowrap">{reais.format(product.priceCents / 100)}</p>
-                  </div>
-                  <p className="mt-[.45rem] text-[.92rem] leading-[1.55] text-muted">{product.description}</p>
-                </li>
-              )
-            })}
+            {products.data.map((product) => (
+              <li key={product.id}>
+                <div className="mb-[.95rem] grid aspect-[1.12] place-items-center overflow-hidden border border-line bg-[#ede4d6]">
+                  {product.coverUrl ? (
+                    <img className="h-auto w-[55%] border border-ink shadow-[.29rem_.33rem_0_#29231e27]" src={product.coverUrl} alt={`Capa de ${product.name}`} width="360" height="480" />
+                  ) : (
+                    <span className="font-display text-5xl font-bold text-accent" aria-hidden="true">RC</span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-[.7rem] gap-y-[.35rem]">
+                  <h3 className="font-display text-[clamp(1.35rem,2.25vw,1.85rem)] leading-[1.1] tracking-[-.035em]">{product.name}</h3>
+                  <p className="text-[.91rem] font-[750] whitespace-nowrap">{reais.format(product.priceCents / 100)}</p>
+                </div>
+                <p className="mt-[.45rem] text-[.92rem] leading-[1.55] text-muted">{product.description}</p>
+              </li>
+            ))}
           </ul>
         )}
       </div>

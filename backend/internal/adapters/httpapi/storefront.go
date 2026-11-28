@@ -11,7 +11,9 @@ func WithStorefront(api http.Handler, dist fs.FS) http.Handler {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, dist, "index.html")
 	})
-	mux.Handle("GET /assets/{file}", http.FileServerFS(dist))
+	files := http.FileServerFS(dist)
+	mux.Handle("GET /assets/{file}", files)
+	mux.Handle("GET /covers/{file}", files)
 	mux.Handle("/", api)
 	return mux
 }
