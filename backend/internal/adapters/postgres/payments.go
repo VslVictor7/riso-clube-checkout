@@ -33,16 +33,25 @@ func (s *PaymentStore) Reserve(ctx context.Context, userID int64, key string, p 
 	}
 
 	// A restrição única aguarda a transação concorrente. Outra consulta enxerga o registro confirmado.
-	start = time.Now()
-	row, err = s.queries.FindPaymentByKey(ctx, dbsql.FindPaymentByKeyParams{UserID: userID, IdempotencyKey: key})
+	saved, err := s.FindByKey(ctx, userID, key)
+	return saved, false, err
+}
+
+func (s *PaymentStore) FindByKey(ctx context.Context, userID int64, key string) (payments.Payment, error) {
+	start := time.Now()
+	row, err := s.queries.FindPaymentByKey(ctx, dbsql.FindPaymentByKeyParams{UserID: userID, IdempotencyKey: key})
 	logQuery(ctx, s.logger, "find_payment_by_key", start, &err)
-	return paymentFromRow(row), false, err
+	if errors.Is(err, sql.ErrNoRows) {
+		return payments.Payment{}, payments.ErrNotFound
+	}
+	return paymentFromRow(row), err
 }
 
 func (s *PaymentStore) Finish(ctx context.Context, id string, result payments.GatewayResult) (_ payments.Payment, err error) {
 	defer logQuery(ctx, s.logger, "finish_payment", time.Now(), &err)
 	row, err := s.queries.FinishPayment(ctx, dbsql.FinishPaymentParams{
-		ID: id, Status: result.Status, ProviderID: result.ID, PixCode: result.PixCode,
+		ID: id, ResultStatus: result.Status, ResultProviderID: result.ID,
+		PixCode: result.PixCode, CheckoutUrl: result.CheckoutURL,
 	})
 	return paymentFromRow(row), err
 }
@@ -71,10 +80,23 @@ func (s *PaymentStore) FindByUser(ctx context.Context, userID int64, id string) 
 	return paymentFromRow(row), err
 }
 
+func (s *PaymentStore) ApplyStatus(ctx context.Context, userID int64, id string, result payments.GatewayStatus) (payments.Payment, error) {
+	start := time.Now()
+	row, err := s.queries.UpdatePagsmileStatus(ctx, dbsql.UpdatePagsmileStatusParams{
+		UserID: userID, ID: id, Status: result.Status, ProviderID: result.ID,
+	})
+	logQuery(ctx, s.logger, "update_pagsmile_status", start, &err)
+	if errors.Is(err, sql.ErrNoRows) {
+		// O UPDATE preserva estados finais e vínculos que outra requisição gravou primeiro.
+		return s.FindByUser(ctx, userID, id)
+	}
+	return paymentFromRow(row), err
+}
+
 func paymentFromRow(row dbsql.Payment) payments.Payment {
 	return payments.Payment{
 		ID: row.ID, ProductID: row.ProductID, AmountCents: row.AmountCents,
 		Scenario: row.Scenario, Source: row.Source, Status: row.Status,
-		ProviderID: row.ProviderID, PixCode: row.PixCode, CreatedAt: row.CreatedAt,
+		ProviderID: row.ProviderID, PixCode: row.PixCode, CheckoutURL: row.CheckoutUrl, CreatedAt: row.CreatedAt,
 	}
 }

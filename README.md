@@ -1,6 +1,6 @@
 # Riso Clube
 
-Loja de zines independentes com checkout Pix simulado e integração com o sandbox do Juntos Se Faz.
+Loja de zines independentes com checkout Pix no sandbox da Pagsmile e um simulador local para demonstração sem credenciais.
 
 ## Execução local
 
@@ -16,22 +16,31 @@ Preencha `DEMO_EMAIL` e `DEMO_PASSWORD` no `.env` antes de subir o Compose. A se
 
 No Swagger, use `POST /api/auth/session` com `email` e `password`. O navegador guarda o cookie `HttpOnly`; use `GET /api/auth/session` para consultar a conta e `DELETE /api/auth/session` para revogar a sessão. A sessão expira em 12 horas. Abra a aplicação pela origem definida em `PUBLIC_ORIGIN` (por padrão `http://localhost:8080`); no deploy, configure a origem pública HTTPS para ativar o cookie `Secure`.
 
-## Criar um Pix simulado
+## Criar um checkout Pix
 
-No Swagger, faça login e envie `POST /api/payments` com `Idempotency-Key: compra-01` e o corpo `{"productId":"ruido-de-papel","scenario":"approved"}`. A API calcula o preço em centavos. Uma nova tentativa com resultado do simulador retorna `201`, inclusive se recusada; o código Pix retornado não é pagável.
+No Swagger, faça login e envie `POST /api/payments` com `Idempotency-Key: compra-01`. A API define o preço pelo catálogo e salva o valor em centavos.
 
-Use a mesma chave para repetir a tentativa: `200` devolve o resultado já salvo, `202` indica processamento ou resultado sem confirmação, e `409` indica que a chave já foi usada com outro produto ou cenário. Em caso de `502`, repita com a mesma chave para recuperar a tentativa sem chamar o provedor de novo.
+- **Local, padrão (`PAYMENT_GATEWAY=local`):** envie `{"productId":"ruido-de-papel","scenario":"approved"}`. Uma tentativa concluída retorna `201`, inclusive se recusada. O código Pix é fictício.
+- **Pagsmile (`PAYMENT_GATEWAY=pagsmile`):** defina `PAGSMILE_APP_ID`, `PAGSMILE_SECURITY_KEY` e `PAGSMILE_NOTIFY_URL` no `.env`. Use credenciais autorizadas do sandbox. Envie `{"productId":"ruido-de-papel"}`; `201` retorna `checkoutUrl` e status `pending`. Abra a URL para acessar o checkout hospedado. O Riso Clube não coleta CPF e abrir o link não confirma o pagamento.
 
-`PAYMENT_GATEWAY=local` é o padrão e roda a simulação sem rede. Para usar o Juntos Se Faz, configure `PAYMENT_GATEWAY=sandbox` junto de `JUNTOS_SE_FAZ_TOKEN` no backend. A resposta indica a origem em `source`. A validação no sandbox está pendente; os testes usam dados fictícios e simulação local.
+Use a mesma chave para repetir a tentativa: `200` devolve o resultado salvo, `202` indica processamento ou resultado sem confirmação, e `409` indica uso da chave com outros dados. Em caso de `502`, repita com a mesma chave para recuperar a tentativa local e seu `id`, sem disparar outra criação.
+
+`PAGSMILE_NOTIFY_URL` é um campo HTTPS exigido pela Pagsmile. No teste avulso de criação e consulta, `https://example.invalid/pagsmile/notify` foi aceito como placeholder; ele não recebe notificações. A aplicação atualiza o status pela consulta explícita. Se a criação perdeu a resposta, a consulta pode recuperar o estado e o `providerId`, mas a Pagsmile não devolve o link de checkout em `/trade/query`.
 
 ## Histórico de pagamentos
 
 Depois de fazer login no Swagger, use `GET /api/payments` para listar os pagamentos da sua conta, do mais recente ao mais antigo. Uma conta sem pagamentos recebe `200` com `[]`. Use o `id` da criação ou da lista em `GET /api/payments/{id}` para ver os detalhes. Um ID inexistente ou de outra conta retorna `404`; sem sessão válida, ambas as rotas retornam `401`. As consultas leem o PostgreSQL e funcionam no modo `local`.
 
+Use `POST /api/payments/{id}/refresh` (sem corpo) para atualizar um Pix Pagsmile pendente ou sem confirmação. A API consulta `/trade/query` pela referência salva, verifica a identidade e o valor do pedido e persiste o status: `INITIAL` e `PROCESSING` continuam como `pending`, `SUCCESS` vira `approved`, `REFUSED` vira `declined` e `CANCEL` ou `EXPIRED` vira `failed`. Se o gateway falhar, a rota responde `502` e preserva o estado salvo. Pagamentos do simulador e registros legados (`source: sandbox`) continuam disponíveis no histórico.
+
 ## Verificação
 
-Na pasta `backend/`, rode `go test ./...`. A suíte em `backend/tests/` cobre a saúde da API, os logs de acesso, a rejeição segura de solicitações de login e o cliente do Juntos Se Faz com um servidor HTTP local.
+Na pasta `backend/`, rode `go test ./...` e `go vet ./...`. Os testes do cliente Pagsmile usam um servidor HTTP local com dados fictícios.
 
 Para regenerar as consultas do sqlc, rode `sqlc generate` em `backend/` com sqlc `1.31.1`.
 
-Para executar também o teste de concorrência, persistência e acesso ao histórico por conta, aponte `TEST_POSTGRES_DSN` para um PostgreSQL de teste com permissão de criar schemas e rode `go test ./tests/internal/adapters/httpapi -run TestPaymentsWithPostgres`. O teste aplica as migrações em um schema temporário e não chama o Juntos Se Faz.
+Para executar também o teste de concorrência, persistência e acesso por conta, aponte `TEST_POSTGRES_DSN` para um PostgreSQL de teste com permissão de criar schemas e rode `go test ./tests/internal/adapters/httpapi -run TestPaymentsWithPostgres`. O teste aplica as migrações em um schema temporário e usa respostas simuladas do gateway.
+
+## Uso de IA
+
+O OpenCode auxiliou no planejamento, na implementação do backend, na documentação OpenAPI e nos testes locais. O candidato definiu as escolhas de arquitetura, revisou as etapas anteriores e executou o teste avulso da Pagsmile no sandbox. Ele confirmou a criação do checkout e a consulta do mesmo pedido com status `INITIAL`; o teste não verificou a liquidação do Pix nem a entrega de webhooks.

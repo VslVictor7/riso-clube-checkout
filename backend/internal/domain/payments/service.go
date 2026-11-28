@@ -12,11 +12,14 @@ var (
 	ErrConflict     = errors.New("chave de idempotência usada com outros dados")
 	ErrGateway      = errors.New("não foi possível obter uma resposta válida do gateway")
 	ErrNotFound     = errors.New("pagamento não encontrado")
+	ErrUnavailable  = errors.New("consulta à Pagsmile indisponível neste modo")
 )
 
 const (
-	Processing  = "processing"
-	Unconfirmed = "unconfirmed"
+	Processing     = "processing"
+	Unconfirmed    = "unconfirmed"
+	Pending        = "pending"
+	SourcePagsmile = "pagsmile"
 )
 
 var catalogPrices = map[string]int64{
@@ -35,56 +38,82 @@ type Payment struct {
 	Status      string
 	ProviderID  string
 	PixCode     string
+	CheckoutURL string
 	CreatedAt   time.Time
 }
 
 // EffectiveStatus sinaliza tentativas interrompidas antes de gravar um resultado.
 func (p Payment) EffectiveStatus() string {
-	// ponytail: sem reconciliação automática; o sandbox não confirma a criação pela referência.
+	// ponytail: reservas interrompidas podem ser reconciliadas sob demanda, sem worker.
 	if p.Status == Processing && time.Since(p.CreatedAt) >= 30*time.Second {
 		return Unconfirmed
 	}
 	return p.Status
 }
 
-// GatewayResult contém os dados retornados pela simulação.
+// GatewayResult contém os dados retornados na criação do checkout.
 type GatewayResult struct {
-	ID      string
-	Status  string
-	PixCode string
+	ID          string
+	Status      string
+	PixCode     string
+	CheckoutURL string
+}
+
+// GatewayStatus contém o identificador e o estado confirmados por uma consulta.
+type GatewayStatus struct {
+	ID     string
+	Status string
 }
 
 // Store persiste tentativas e consulta os pagamentos de uma conta.
 type Store interface {
 	Reserve(ctx context.Context, userID int64, key string, payment Payment) (saved Payment, reserved bool, err error)
+	FindByKey(ctx context.Context, userID int64, key string) (Payment, error)
 	Finish(ctx context.Context, id string, result GatewayResult) (Payment, error)
 	ListByUser(ctx context.Context, userID int64) ([]Payment, error)
 	FindByUser(ctx context.Context, userID int64, id string) (Payment, error)
+	ApplyStatus(ctx context.Context, userID int64, id string, result GatewayStatus) (Payment, error)
 }
 
 // Service coordena o checkout entre o catálogo, o banco e o gateway.
 type Service struct {
 	store  Store
 	source string
-	create func(ctx context.Context, amountCents int64, reference, scenario string) (GatewayResult, error)
+	create func(ctx context.Context, userID, amountCents int64, reference, scenario string) (GatewayResult, error)
+	query  func(ctx context.Context, amountCents int64, reference string) (GatewayStatus, error)
 }
 
 // New conecta o fluxo de checkout aos adaptadores.
-func New(store Store, source string, create func(context.Context, int64, string, string) (GatewayResult, error)) *Service {
-	return &Service{store: store, source: source, create: create}
+func New(store Store, source string,
+	create func(context.Context, int64, int64, string, string) (GatewayResult, error),
+	query func(context.Context, int64, string) (GatewayStatus, error),
+) *Service {
+	return &Service{store: store, source: source, create: create, query: query}
 }
 
 // Create só chama o gateway se este pedido conseguiu a reserva no banco.
 func (s *Service) Create(ctx context.Context, userID int64, key, productID, scenario string) (Payment, bool, error) {
 	price, ok := catalogPrices[productID]
-	if !ok || !validScenario(scenario) {
+	if !ok || (scenario != "" && !validScenario(scenario)) {
 		return Payment{}, false, ErrInvalidInput
 	}
 
-	payment, reserved, err := s.store.Reserve(ctx, userID, key, Payment{
-		ID: rand.Text(), ProductID: productID, AmountCents: price,
-		Scenario: scenario, Source: s.source,
-	})
+	var payment Payment
+	var reserved bool
+	var err error
+	isSimulation := s.source != SourcePagsmile
+	if isSimulation == (scenario != "") {
+		payment, reserved, err = s.store.Reserve(ctx, userID, key, Payment{
+			ID: rand.Text(), ProductID: productID, AmountCents: price,
+			Scenario: scenario, Source: s.source,
+		})
+	} else {
+		// Uma troca de gateway não invalida a repetição de um pedido já salvo.
+		payment, err = s.store.FindByKey(ctx, userID, key)
+		if errors.Is(err, ErrNotFound) {
+			return Payment{}, false, ErrInvalidInput
+		}
+	}
 	if err != nil {
 		return Payment{}, false, err
 	}
@@ -96,7 +125,7 @@ func (s *Service) Create(ctx context.Context, userID int64, key, productID, scen
 		return payment, false, nil
 	}
 
-	result, gatewayErr := s.create(ctx, payment.AmountCents, payment.ID, payment.Scenario)
+	result, gatewayErr := s.create(ctx, userID, payment.AmountCents, payment.ID, payment.Scenario)
 	if gatewayErr != nil {
 		result = GatewayResult{Status: Unconfirmed}
 	}
@@ -108,7 +137,8 @@ func (s *Service) Create(ctx context.Context, userID int64, key, productID, scen
 	if err != nil {
 		return Payment{}, false, err
 	}
-	if gatewayErr != nil && !errors.Is(gatewayErr, context.DeadlineExceeded) && !errors.Is(gatewayErr, context.Canceled) {
+	if gatewayErr != nil && payment.Status == Unconfirmed &&
+		!errors.Is(gatewayErr, context.DeadlineExceeded) && !errors.Is(gatewayErr, context.Canceled) {
 		return payment, true, ErrGateway
 	}
 	return payment, true, nil
@@ -136,9 +166,37 @@ func (s *Service) Get(ctx context.Context, userID int64, id string) (Payment, er
 	return payment, nil
 }
 
+// Refresh consulta o provedor apenas para um Pix Pagsmile ainda sem resultado final.
+func (s *Service) Refresh(ctx context.Context, userID int64, id string) (Payment, error) {
+	payment, err := s.Get(ctx, userID, id)
+	if err != nil {
+		return Payment{}, err
+	}
+	if payment.Source != SourcePagsmile || (payment.Status != Pending && payment.Status != Unconfirmed) {
+		return payment, nil
+	}
+	if s.query == nil {
+		return Payment{}, ErrUnavailable
+	}
+
+	result, err := s.query(ctx, payment.AmountCents, payment.ID)
+	if err != nil || (payment.ProviderID != "" && payment.ProviderID != result.ID) {
+		return Payment{}, ErrGateway
+	}
+	payment, err = s.store.ApplyStatus(ctx, userID, payment.ID, result)
+	if err != nil {
+		return Payment{}, err
+	}
+	// Uma publicação concorrente do resultado da criação pode ter vinculado o ID nesse intervalo.
+	if payment.ProviderID != result.ID {
+		return Payment{}, ErrGateway
+	}
+	return payment, nil
+}
+
 func validScenario(scenario string) bool {
 	switch scenario {
-	case "pending", "approved", "declined", "failed":
+	case Pending, "approved", "declined", "failed":
 		return true
 	default:
 		return false

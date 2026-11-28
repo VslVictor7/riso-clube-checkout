@@ -40,10 +40,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	defer db.Close()
 
 	authService := auth.New(postgres.NewAuthStore(db, logger))
-	paymentService, err := newPayments(db, logger, cfg)
-	if err != nil {
-		return err
-	}
+	paymentService := newPayments(db, logger, cfg)
 	if err := prepareDatabase(ctx, db, authService, cfg); err != nil {
 		return err
 	}

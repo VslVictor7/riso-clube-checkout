@@ -1,6 +1,6 @@
 # Riso Clube — instruções do repositório
 
-Riso Clube é uma loja de zines com checkout Pix simulado.
+Riso Clube é uma loja de zines com checkout Pix hospedado no sandbox da Pagsmile e um simulador local para demonstração sem credenciais.
 
 ## Estrutura
 
@@ -12,4 +12,9 @@ Riso Clube é uma loja de zines com checkout Pix simulado.
 
 - Preserve os contratos entre backend e frontend e reaproveite as ferramentas do projeto. Adicione dependências e abstrações quando resolverem uma necessidade concreta.
 - Injete a configuração pelo ambiente. Use `.env.example` para documentar variáveis sem segredos. Mantenha credenciais fora do Git, dos logs e dos arquivos servidos ao navegador.
-- Use dados fictícios e simulação local nos testes de pagamento. Qualquer requisição aos links ou endpoints de gateway do enunciado exige autorização explícita. A autorização para ler a documentação não abrange as chamadas de exemplo nem o sandbox.
+
+## Consumo da Pagsmile
+
+- A Pagsmile é o único gateway externo. `PAYMENT_GATEWAY=local` é o padrão e não acessa o provedor. Use `PAYMENT_GATEWAY=pagsmile` apenas com credenciais autorizadas do sandbox; este projeto não opera em produção.
+- Durante o desenvolvimento, qualquer chamada real ao gateway ou abertura de link de checkout exige autorização explícita do candidato, inclusive por scripts, ferramentas ou rotas locais que disparam chamadas externas. Ler a documentação não autoriza executar seus exemplos nem testar o sandbox.
+- Use dados fictícios nos testes. O frontend consome somente a API do Riso Clube pelo cliente gerado do OpenAPI; `checkoutUrl` serve para abrir o checkout hospedado. App ID e Security Key ficam no backend.

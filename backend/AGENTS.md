@@ -10,7 +10,7 @@ Use esta divisão ao organizar o backend. Mude os caminhos existentes apenas na 
 | Portas de entrada | Métodos dos casos de uso, no próprio módulo | Operações como `Login` e `Create` que o adaptador HTTP chama. A assinatura do método já define a entrada; use uma interface se houver necessidade concreta. |
 | Portas de saída | No módulo que usa o contrato, em `ports.go` quando a separação ajudar | O domínio declara o que precisa, como `Store` ou uma função para criar Pix. Os adaptadores satisfazem esses contratos. |
 | Adaptadores de entrada | `internal/adapters/httpapi/` | Huma e `net/http`: ler e validar requisições, obter a identidade da sessão, chamar casos de uso e traduzir resultados para HTTP e OpenAPI. |
-| Adaptadores de saída | `internal/adapters/` | PostgreSQL: migrações Goose, SQL e código gerado pelo sqlc. Gateway: cliente do Juntos Se Faz e tradução entre o contrato do provedor e o do domínio. O simulador local ocupa a mesma fronteira. |
+| Adaptadores de saída | `internal/adapters/` | PostgreSQL: migrações Goose, SQL e código gerado pelo sqlc. Gateway: cliente da Pagsmile e tradução entre o contrato do provedor e o do domínio. O simulador local ocupa a mesma fronteira. |
 | Composição | `cmd/api/` | Ler configuração, criar dependências, conectá-las e iniciar o servidor. |
 
 ## Dependências
@@ -19,6 +19,14 @@ Use esta divisão ao organizar o backend. Mude os caminhos existentes apenas na 
 - Mantenha os contratos junto de quem os consome. Evite uma pasta central `ports/`, interfaces que só repetem um tipo concreto ou wrappers que só repassam chamadas. Um método ou uma função já pode ser uma porta.
 - Deixe formatos de requisição, tags de documentação do Huma e mapeamento de erros HTTP no adaptador de entrada. Traduza entre formatos quando a fronteira exigir; reaproveite tipos quando os contratos coincidirem.
 - Preserve as regras no caso de uso e as garantias de integridade no banco. Por exemplo: o caso de uso determina o preço pelo catálogo e reserva a tentativa antes do gateway; a restrição única por usuário e chave garante a idempotência sob concorrência.
+
+## Regras de consumo do gateway
+
+- Crie o checkout hospedado com `POST /trade/create`, `method: PIX` e `trade_type: WEB`. Use o ID local como `out_trade_no` e o preço salvo em centavos como valor de referência. Omita `scenario` no modo Pagsmile e não envie CPF do comprador. `PAGSMILE_NOTIFY_URL` é um parâmetro da criação; um placeholder de sandbox não comprova entrega de webhook.
+- Reserve a tentativa antes de chamar o provedor. Em falha ou timeout, preserve a tentativa e não reenvie a criação automaticamente. Repetir a mesma chave com os mesmos dados recupera o registro local; registros com `source: sandbox` mantêm sua origem legada.
+- Consulte `POST /trade/query` apenas pela atualização explícita de um pagamento Pagsmile pendente ou sem confirmação da própria conta. As rotas `GET` de histórico e detalhe leem só o banco. O retorno do navegador ou a existência de `checkoutUrl` não confirma pagamento.
+- Valide HTTP e o código de negócio `10000`. Antes de atualizar o status, confira `out_trade_no`, o `trade_no` quando já estiver salvo, moeda e valor. Aceite `order_amount` como número ou texto decimal sem converter para ponto flutuante. Só `SUCCESS` confirma aprovação; preserve o estado salvo se a resposta for inválida e não deixe uma consulta atrasada sobrescrever um estado final.
+- Teste o cliente com `httptest` e respostas fictícias. Mantenha timeout, bloqueio de redirecionamentos HTTP e limite de tamanho da resposta. Nos logs, use `X-Request-ID` e motivos de falha predefinidos, sem gravar credenciais, corpos, referências do pedido ou URLs de checkout.
 
 ## Segurança e verificação
 

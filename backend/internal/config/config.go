@@ -5,19 +5,23 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 )
 
 // Config reúne a configuração lida na inicialização.
 type Config struct {
-	HTTPAddr     string
-	PublicOrigin string
-	Database     *pgx.ConnConfig
-	DemoEmail    string
-	DemoPassword string
-	PaymentMode  string
-	GatewayToken string
+	HTTPAddr            string
+	PublicOrigin        string
+	Database            *pgx.ConnConfig
+	DemoEmail           string
+	DemoPassword        string
+	PaymentMode         string
+	PagsmileAppID       string
+	PagsmileSecurityKey string
+	PagsmileNotifyURL   string
 }
 
 // Load valida as variáveis fornecidas pelo ambiente do processo.
@@ -55,12 +59,31 @@ func Load() (Config, error) {
 	if mode == "" {
 		mode = "local"
 	}
-	if mode != "local" && mode != "sandbox" {
-		return Config{}, errors.New("PAYMENT_GATEWAY deve ser local ou sandbox")
+	if mode != "local" && mode != "pagsmile" {
+		return Config{}, errors.New("PAYMENT_GATEWAY deve ser local ou pagsmile")
 	}
-	return Config{
+	cfg := Config{
 		HTTPAddr: addr, PublicOrigin: origin, Database: database,
 		DemoEmail: demoEmail, DemoPassword: demoPassword,
-		PaymentMode: mode, GatewayToken: os.Getenv("JUNTOS_SE_FAZ_TOKEN"),
-	}, nil
+		PaymentMode: mode,
+	}
+	if mode == "pagsmile" {
+		cfg.PagsmileAppID = os.Getenv("PAGSMILE_APP_ID")
+		cfg.PagsmileSecurityKey = os.Getenv("PAGSMILE_SECURITY_KEY")
+		cfg.PagsmileNotifyURL = os.Getenv("PAGSMILE_NOTIFY_URL")
+
+		if cfg.PagsmileAppID == "" || len(cfg.PagsmileAppID) > 32 || strings.Contains(cfg.PagsmileAppID, ":") ||
+			strings.ContainsFunc(cfg.PagsmileAppID, unicode.IsSpace) || strings.ContainsFunc(cfg.PagsmileAppID, unicode.IsControl) {
+			return Config{}, errors.New("PAGSMILE_APP_ID obrigatório e deve ser um App ID válido do sandbox")
+		}
+		if cfg.PagsmileSecurityKey == "" || strings.ContainsFunc(cfg.PagsmileSecurityKey, unicode.IsSpace) ||
+			strings.ContainsFunc(cfg.PagsmileSecurityKey, unicode.IsControl) {
+			return Config{}, errors.New("PAGSMILE_SECURITY_KEY obrigatória e deve ser uma chave válida do sandbox")
+		}
+		notify, err := url.Parse(cfg.PagsmileNotifyURL)
+		if err != nil || notify.Scheme != "https" || notify.Hostname() == "" || notify.User != nil || notify.Fragment != "" {
+			return Config{}, errors.New("PAGSMILE_NOTIFY_URL deve ser uma URL HTTPS sem credenciais ou fragmento")
+		}
+	}
+	return cfg, nil
 }

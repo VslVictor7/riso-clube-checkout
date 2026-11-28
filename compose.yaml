@@ -1,6 +1,7 @@
 services:
   app:
     build: .
+    container_name: backend
     environment:
       PGHOST: postgres
       PGDATABASE: ${POSTGRES_DB:-riso_clube}
@@ -11,7 +12,9 @@ services:
       DEMO_EMAIL: ${DEMO_EMAIL:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-local}
-      JUNTOS_SE_FAZ_TOKEN: ${JUNTOS_SE_FAZ_TOKEN:-}
+      PAGSMILE_APP_ID: ${PAGSMILE_APP_ID:-}
+      PAGSMILE_SECURITY_KEY: ${PAGSMILE_SECURITY_KEY:-}
+      PAGSMILE_NOTIFY_URL: ${PAGSMILE_NOTIFY_URL:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:

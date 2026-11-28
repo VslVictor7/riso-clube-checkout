@@ -10,7 +10,7 @@ import (
 )
 
 const findPaymentByKey = `-- name: FindPaymentByKey :one
-SELECT id, user_id, idempotency_key, product_id, amount_cents, scenario, source, status, provider_id, pix_code, created_at FROM payments WHERE user_id = $1 AND idempotency_key = $2
+SELECT id, user_id, idempotency_key, product_id, amount_cents, scenario, source, status, provider_id, pix_code, created_at, checkout_url FROM payments WHERE user_id = $1 AND idempotency_key = $2
 `
 
 type FindPaymentByKeyParams struct {
@@ -33,12 +33,13 @@ func (q *Queries) FindPaymentByKey(ctx context.Context, arg FindPaymentByKeyPara
 		&i.ProviderID,
 		&i.PixCode,
 		&i.CreatedAt,
+		&i.CheckoutUrl,
 	)
 	return i, err
 }
 
 const findPaymentByUser = `-- name: FindPaymentByUser :one
-SELECT id, user_id, idempotency_key, product_id, amount_cents, scenario, source, status, provider_id, pix_code, created_at FROM payments WHERE user_id = $1 AND id = $2
+SELECT id, user_id, idempotency_key, product_id, amount_cents, scenario, source, status, provider_id, pix_code, created_at, checkout_url FROM payments WHERE user_id = $1 AND id = $2
 `
 
 type FindPaymentByUserParams struct {
@@ -61,30 +62,40 @@ func (q *Queries) FindPaymentByUser(ctx context.Context, arg FindPaymentByUserPa
 		&i.ProviderID,
 		&i.PixCode,
 		&i.CreatedAt,
+		&i.CheckoutUrl,
 	)
 	return i, err
 }
 
 const finishPayment = `-- name: FinishPayment :one
 UPDATE payments
-SET status = $2, provider_id = $3, pix_code = $4
-WHERE id = $1 AND status = 'processing'
-RETURNING id, user_id, idempotency_key, product_id, amount_cents, scenario, source, status, provider_id, pix_code, created_at
+SET status = CASE WHEN status = 'processing' THEN $1::text ELSE status END,
+    provider_id = COALESCE(NULLIF(provider_id, ''), $2::text),
+    pix_code = $3,
+    checkout_url = COALESCE(NULLIF($4::text, ''), checkout_url)
+WHERE id = $5
+    AND (status = 'processing' OR
+         -- A consulta pode ter confirmado o pedido primeiro; nesse caso só complete os dados da criação.
+         (source = 'pagsmile' AND provider_id <> ''
+          AND (provider_id = $2 OR $2 = '')))
+RETURNING id, user_id, idempotency_key, product_id, amount_cents, scenario, source, status, provider_id, pix_code, created_at, checkout_url
 `
 
 type FinishPaymentParams struct {
-	ID         string
-	Status     string
-	ProviderID string
-	PixCode    string
+	ResultStatus     string
+	ResultProviderID string
+	PixCode          string
+	CheckoutUrl      string
+	ID               string
 }
 
 func (q *Queries) FinishPayment(ctx context.Context, arg FinishPaymentParams) (Payment, error) {
 	row := q.db.QueryRowContext(ctx, finishPayment,
-		arg.ID,
-		arg.Status,
-		arg.ProviderID,
+		arg.ResultStatus,
+		arg.ResultProviderID,
 		arg.PixCode,
+		arg.CheckoutUrl,
+		arg.ID,
 	)
 	var i Payment
 	err := row.Scan(
@@ -99,12 +110,13 @@ func (q *Queries) FinishPayment(ctx context.Context, arg FinishPaymentParams) (P
 		&i.ProviderID,
 		&i.PixCode,
 		&i.CreatedAt,
+		&i.CheckoutUrl,
 	)
 	return i, err
 }
 
 const listPaymentsByUser = `-- name: ListPaymentsByUser :many
-SELECT id, user_id, idempotency_key, product_id, amount_cents, scenario, source, status, provider_id, pix_code, created_at FROM payments
+SELECT id, user_id, idempotency_key, product_id, amount_cents, scenario, source, status, provider_id, pix_code, created_at, checkout_url FROM payments
 WHERE user_id = $1
 ORDER BY created_at DESC, id DESC
 `
@@ -130,6 +142,7 @@ func (q *Queries) ListPaymentsByUser(ctx context.Context, userID int64) ([]Payme
 			&i.ProviderID,
 			&i.PixCode,
 			&i.CreatedAt,
+			&i.CheckoutUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -148,7 +161,7 @@ const reservePayment = `-- name: ReservePayment :one
 INSERT INTO payments (id, user_id, idempotency_key, product_id, amount_cents, scenario, source)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (user_id, idempotency_key) DO NOTHING
-RETURNING id, user_id, idempotency_key, product_id, amount_cents, scenario, source, status, provider_id, pix_code, created_at
+RETURNING id, user_id, idempotency_key, product_id, amount_cents, scenario, source, status, provider_id, pix_code, created_at, checkout_url
 `
 
 type ReservePaymentParams struct {
@@ -184,6 +197,48 @@ func (q *Queries) ReservePayment(ctx context.Context, arg ReservePaymentParams) 
 		&i.ProviderID,
 		&i.PixCode,
 		&i.CreatedAt,
+		&i.CheckoutUrl,
+	)
+	return i, err
+}
+
+const updatePagsmileStatus = `-- name: UpdatePagsmileStatus :one
+UPDATE payments
+SET status = $1, provider_id = $2
+WHERE user_id = $3 AND id = $4 AND source = 'pagsmile'
+    AND status IN ('processing', 'unconfirmed', 'pending')
+    AND (provider_id = '' OR provider_id = $2)
+RETURNING id, user_id, idempotency_key, product_id, amount_cents, scenario, source, status, provider_id, pix_code, created_at, checkout_url
+`
+
+type UpdatePagsmileStatusParams struct {
+	Status     string
+	ProviderID string
+	UserID     int64
+	ID         string
+}
+
+func (q *Queries) UpdatePagsmileStatus(ctx context.Context, arg UpdatePagsmileStatusParams) (Payment, error) {
+	row := q.db.QueryRowContext(ctx, updatePagsmileStatus,
+		arg.Status,
+		arg.ProviderID,
+		arg.UserID,
+		arg.ID,
+	)
+	var i Payment
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.IdempotencyKey,
+		&i.ProductID,
+		&i.AmountCents,
+		&i.Scenario,
+		&i.Source,
+		&i.Status,
+		&i.ProviderID,
+		&i.PixCode,
+		&i.CreatedAt,
+		&i.CheckoutUrl,
 	)
 	return i, err
 }

@@ -73,8 +73,9 @@ func TestPaymentsWithPostgres(t *testing.T) {
 	var calls atomic.Int32
 	started := make(chan struct{})
 	resume := make(chan struct{})
-	checkout := payments.New(postgres.NewPaymentStore(db, logger), "local",
-		func(ctx context.Context, cents int64, ref, scenario string) (payments.GatewayResult, error) {
+	store := postgres.NewPaymentStore(db, logger)
+	checkout := payments.New(store, "local",
+		func(ctx context.Context, _, cents int64, ref, scenario string) (payments.GatewayResult, error) {
 			if cents != 3990 || ref == "" {
 				t.Error("o provedor deve receber o preço do catálogo e a referência local")
 			}
@@ -93,7 +94,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 				return payments.GatewayResult{}, errors.New("resposta inválida no teste")
 			}
 			return payments.GatewayResult{ID: "local-" + ref, Status: scenario, PixCode: "não pagável"}, nil
-		})
+		}, nil)
 	handler := httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", checkout)
 	respond := func(req *http.Request, token string) *httptest.ResponseRecorder {
 		if token != "" {
@@ -104,8 +105,12 @@ func TestPaymentsWithPostgres(t *testing.T) {
 		return res
 	}
 	send := func(token, key, scenario string) *httptest.ResponseRecorder {
+		body := `{"productId":"ruido-de-papel"}`
+		if scenario != "" {
+			body = `{"productId":"ruido-de-papel","scenario":"` + scenario + `"}`
+		}
 		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/payments",
-			strings.NewReader(`{"productId":"ruido-de-papel","scenario":"`+scenario+`"}`))
+			strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		if key != "" {
 			req.Header.Set("Idempotency-Key", key)
@@ -196,4 +201,124 @@ func TestPaymentsWithPostgres(t *testing.T) {
 	if calls.Load() != 4 {
 		t.Fatal("consultar o histórico ou um pagamento não deve chamar o provedor")
 	}
+
+	t.Run("Pagsmile", func(t *testing.T) {
+		const checkoutURL = "https://checkout-testv2.pagsmile.com/?prepay_id=example"
+		var creates, queries atomic.Int32
+		staleStarted := make(chan struct{})
+		releaseStale := make(chan struct{})
+		pagsmile := payments.New(store, payments.SourcePagsmile,
+			func(_ context.Context, userID, cents int64, ref, scenario string) (payments.GatewayResult, error) {
+				if userID <= 0 || cents != 3990 || ref == "" || scenario != "" {
+					t.Error("dados incorretos na criação")
+				}
+				if creates.Add(1) == 2 {
+					return payments.GatewayResult{}, context.DeadlineExceeded
+				}
+				return payments.GatewayResult{ID: "trade-" + ref, Status: "pending", CheckoutURL: checkoutURL}, nil
+			},
+			func(ctx context.Context, cents int64, ref string) (payments.GatewayStatus, error) {
+				if cents != 3990 || ref == "" {
+					t.Error("consulta deve usar a referência e o preço salvos")
+				}
+				switch queries.Add(1) {
+				case 1:
+					return payments.GatewayStatus{ID: "wrong-trade", Status: "approved"}, nil
+				case 2:
+					close(staleStarted)
+					select {
+					case <-releaseStale:
+					case <-ctx.Done():
+						return payments.GatewayStatus{}, ctx.Err()
+					}
+					return payments.GatewayStatus{ID: "trade-" + ref, Status: "pending"}, nil
+				default:
+					return payments.GatewayStatus{ID: "trade-" + ref, Status: "approved"}, nil
+				}
+			},
+		)
+		handler = httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", pagsmile)
+		expect := func(res *httptest.ResponseRecorder, code int) {
+			t.Helper()
+			if res.Code != code {
+				t.Fatalf("HTTP %d; esperado %d: %s", res.Code, code, res.Body)
+			}
+		}
+		read := func(res *httptest.ResponseRecorder, code int, status string) httpapi.Payment {
+			t.Helper()
+			expect(res, code)
+			var p httpapi.Payment
+			if err := json.Unmarshal(res.Body.Bytes(), &p); err != nil || p.ID == "" || p.Source != "pagsmile" ||
+				p.Status != status || p.Scenario != "" || p.PixCode != "" || p.AmountCents != 3990 {
+				t.Fatalf("pagamento inesperado: %s", res.Body)
+			}
+			return p
+		}
+		refresh := func(token, id, origin string) *httptest.ResponseRecorder {
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/payments/"+id+"/refresh", nil)
+			if origin != "" {
+				req.Header.Set("Origin", origin)
+			}
+			return respond(req, token)
+		}
+
+		expect(send(tokens[0], "pagsmile-invalid", "approved"), 422)
+		if replayed := expectPayment(send(tokens[0], "compra-01", "approved"), 200, "approved"); replayed.ID != created.ID {
+			t.Fatal("trocar o gateway não deve invalidar uma tentativa local")
+		}
+		expect(refresh(tokens[0], created.ID, ""), 200)
+		payment := read(send(tokens[0], "pagsmile-01", ""), 201, "pending")
+		replayed := read(send(tokens[0], "pagsmile-01", ""), 200, "pending")
+		if payment != replayed || payment.CheckoutURL != checkoutURL || payment.ProviderID != "trade-"+payment.ID || creates.Load() != 1 {
+			t.Fatal("checkout deve preservar URL e referência sem recriar o pedido")
+		}
+		expect(refresh("", payment.ID, ""), 401)
+		expect(refresh(tokens[1], payment.ID, ""), 404)
+		expect(refresh(tokens[0], payment.ID, "https://example.invalid"), 403)
+		expect(get(tokens[0], "/api/payments"), 200)
+		path := "/api/payments/" + payment.ID
+		read(get(tokens[0], path), 200, "pending")
+		if queries.Load() != 0 {
+			t.Fatal("somente o titular pode disparar a consulta explícita no gateway")
+		}
+		res := refresh(tokens[0], payment.ID, "")
+		expect(res, 502)
+		if !strings.HasPrefix(res.Header().Get("Content-Type"), "application/problem+json") {
+			t.Fatal("502 deve retornar Problem Details")
+		}
+		read(get(tokens[0], path), 200, "pending")
+
+		stale := make(chan *httptest.ResponseRecorder, 1)
+		go func() { stale <- refresh(tokens[0], payment.ID, "") }()
+		select {
+		case <-staleStarted:
+		case <-time.After(5 * time.Second):
+			close(releaseStale)
+			res := <-stale
+			t.Fatalf("a primeira consulta não chegou ao provedor: HTTP %d %s", res.Code, res.Body)
+		}
+		confirmed := refresh(tokens[0], payment.ID, "")
+		close(releaseStale)
+		staleResponse := <-stale
+		latest := read(confirmed, 200, "approved")
+		if got := read(staleResponse, 200, "approved"); got != latest || got.CheckoutURL != checkoutURL {
+			t.Fatal("uma consulta atrasada não deve regredir o estado salvo nem remover o link")
+		}
+		read(refresh(tokens[0], payment.ID, ""), 200, "approved")
+		read(get(tokens[0], path), 200, "approved")
+		if queries.Load() != 3 {
+			t.Fatal("um pagamento finalizado não deve ser consultado novamente")
+		}
+
+		timeout := read(send(tokens[0], "pagsmile-02", ""), 202, "unconfirmed")
+		read(send(tokens[0], "pagsmile-02", ""), 202, "unconfirmed")
+		handler = httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", checkout)
+		expect(refresh(tokens[0], timeout.ID, ""), 503)
+		read(send(tokens[0], "pagsmile-02", ""), 202, "unconfirmed")
+		handler = httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", pagsmile)
+		recovered := read(refresh(tokens[0], timeout.ID, ""), 200, "approved")
+		if recovered.ProviderID != "trade-"+timeout.ID || creates.Load() != 2 || queries.Load() != 4 {
+			t.Fatal("uma criação não confirmada deve ser reconciliável sem criar outro pedido")
+		}
+	})
 }

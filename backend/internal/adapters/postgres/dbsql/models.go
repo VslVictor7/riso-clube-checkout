@@ -20,6 +20,7 @@ type Payment struct {
 	ProviderID     string
 	PixCode        string
 	CreatedAt      time.Time
+	CheckoutUrl    string
 }
 
 type Session struct {
