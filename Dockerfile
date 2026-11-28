@@ -1,10 +1,10 @@
 FROM golang:1.27-alpine3.24 AS build
 WORKDIR /src
 RUN apk add --no-cache ca-certificates
-COPY go.mod go.sum ./
+COPY backend/go.mod backend/go.sum ./
 RUN go mod download
-COPY cmd ./cmd
-COPY internal ./internal
+COPY backend/cmd ./cmd
+COPY backend/internal ./internal
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/riso-clube ./cmd/api
 
 FROM scratch

@@ -12,4 +12,4 @@ Loja de zines independentes com checkout Pix em sandbox, planejado para o gatewa
 
 ## Verificação
 
-`go test ./...` cobre os status `200`, `404` e `503`, a correlação entre o header e o registro de acesso e a exclusão de dados sensíveis dos logs.
+Na pasta `backend/`, rode `go test ./...`. O teste cobre os status `200`, `404` e `503`, a correlação entre o header e o registro de acesso e a exclusão de dados sensíveis dos logs.
