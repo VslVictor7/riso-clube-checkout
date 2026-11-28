@@ -1,0 +1,48 @@
+package httpapi
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+)
+
+type healthResponse struct {
+	Body struct {
+		Status string `json:"status" doc:"Estado da conexão com o PostgreSQL." example:"ok" enum:"ok"`
+	}
+}
+
+// New registra a API e instrumenta o roteador para também registrar os erros de roteamento.
+func New(logger *slog.Logger, pingDatabase func(context.Context) error) http.Handler {
+	mux := http.NewServeMux()
+	config := huma.DefaultConfig("Riso Clube", "0.1.0")
+	config.DocsRenderer = huma.DocsRendererSwaggerUI
+	config.Info.Description = "As respostas incluem o header `X-Request-ID` para correlação com os logs."
+	api := humago.New(mux, config)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "getHealth",
+		Method:      http.MethodGet,
+		Path:        "/health",
+		Summary:     "Verificar a disponibilidade da API e do banco",
+		Description: "Confirma uma conexão com o PostgreSQL em até dois segundos. " +
+			"Retorna 503 se o banco não responder ou a conexão falhar.",
+		Tags:   []string{"Operação"},
+		Errors: []int{http.StatusServiceUnavailable, http.StatusInternalServerError},
+	}, func(ctx context.Context, _ *struct{}) (*healthResponse, error) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if err := pingDatabase(ctx); err != nil {
+			return nil, huma.Error503ServiceUnavailable("Não foi possível confirmar a conexão com o banco.")
+		}
+		response := &healthResponse{}
+		response.Body.Status = "ok"
+		return response, nil
+	})
+
+	return accessLog(logger, mux)
+}
