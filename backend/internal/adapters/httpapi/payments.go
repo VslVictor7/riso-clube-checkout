@@ -43,7 +43,7 @@ type createPaymentInput struct {
 type Payment struct {
 	ID          string    `json:"id" doc:"Referência local do pagamento."`
 	ProductID   string    `json:"productId" example:"ruido-de-papel"`
-	AmountCents int64     `json:"amountCents" doc:"Preço em centavos de real." example:"3990"`
+	AmountCents int64     `json:"amountCents" doc:"Preço em centavos de real." example:"4000"`
 	Scenario    string    `json:"scenario,omitempty" enum:"pending,approved,declined,failed" doc:"Cenário das simulações local e legada."`
 	Source      string    `json:"source" enum:"local,sandbox,pagsmile" doc:"Origem do pagamento; sandbox identifica simulações legadas."`
 	Status      string    `json:"status" enum:"processing,unconfirmed,pending,approved,declined,failed"`
@@ -71,7 +71,27 @@ type paymentHistoryOutput struct {
 	Body []Payment `nullable:"false"`
 }
 
+type checkoutConfigOutput struct {
+	Body struct {
+		Mode string `json:"mode" enum:"local,pagsmile" example:"local" doc:"Modo ativo para novos pagamentos Pix."`
+	}
+}
+
 func registerPaymentRoutes(api huma.API, sessions *auth.Service, publicOrigin string, checkout *payments.Service) {
+	huma.Register(api, huma.Operation{
+		OperationID: "getCheckoutConfig",
+		Method:      http.MethodGet,
+		Path:        paymentsPath + "/config",
+		Summary:     "Consultar o modo do checkout",
+		Description: "Informa se novos pagamentos devem usar um cenário de simulação local ou o checkout hospedado da Pagsmile.",
+		Tags:        []string{"Pagamentos"},
+		Middlewares: huma.Middlewares{noStore},
+	}, func(_ context.Context, _ *struct{}) (*checkoutConfigOutput, error) {
+		response := &checkoutConfigOutput{}
+		response.Body.Mode = checkout.Mode()
+		return response, nil
+	})
+
 	huma.Register(api, huma.Operation{
 		OperationID:   "createPayment",
 		Method:        http.MethodPost,
@@ -124,12 +144,12 @@ func registerPaymentRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 	}
 	responses := createSpec.Responses
 	localExample := map[string]any{
-		"id": "SAMPLEPAYMENT", "productId": "ruido-de-papel", "amountCents": 3990,
+		"id": "SAMPLEPAYMENT", "productId": "ruido-de-papel", "amountCents": 4000,
 		"scenario": "approved", "source": "local", "status": "approved", "providerId": "local-SAMPLEPAYMENT",
 		"pixCode": "SIMULACAO_LOCAL_NAO_PAGAVEL_SAMPLEPAYMENT", "createdAt": "2026-11-28T12:00:00Z",
 	}
 	pagsmileExample := map[string]any{
-		"id": "SAMPLEPAYMENT", "productId": "ruido-de-papel", "amountCents": 3990,
+		"id": "SAMPLEPAYMENT", "productId": "ruido-de-papel", "amountCents": 4000,
 		"source": "pagsmile", "status": "pending", "providerId": "202611281200001",
 		"checkoutUrl": "https://checkout-testv2.pagsmile.com/?prepay_id=example", "createdAt": "2026-11-28T12:00:00Z",
 	}
@@ -141,7 +161,7 @@ func registerPaymentRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 	responses["200"].Content = responses["201"].Content
 	responses["202"].Content = map[string]*huma.MediaType{
 		"application/json": {Schema: confirmed.Schema, Example: map[string]any{
-			"id": "SAMPLEPAYMENT", "productId": "ruido-de-papel", "amountCents": 3990,
+			"id": "SAMPLEPAYMENT", "productId": "ruido-de-papel", "amountCents": 4000,
 			"source": "pagsmile", "status": "unconfirmed", "createdAt": "2026-11-28T12:00:00Z",
 		}},
 	}

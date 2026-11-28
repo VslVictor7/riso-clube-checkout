@@ -1,10 +1,22 @@
+import { useRef, useState } from 'react'
+import { Account } from '../features/auth/account'
 import { CatalogSection } from '../features/catalog/catalog-section'
 import { CoverStack } from '../features/catalog/cover-stack'
+import { CheckoutDialog } from '../features/checkout/checkout-dialog'
+import type { Product } from '../shared/api/generated'
 import mark from './mark.svg'
 
 const brand = 'inline-flex items-center gap-[.55rem] font-display font-bold tracking-[-.035em] whitespace-nowrap'
 
 export function Storefront() {
+  const [product, setProduct] = useState<Product>()
+  const dialog = useRef<HTMLDialogElement>(null)
+
+  function openCheckout(selection: Product) {
+    setProduct(selection)
+    dialog.current?.showModal()
+  }
+
   return (
     <>
       <a className="absolute z-10 -translate-y-[200%] bg-paper px-4 py-2.5 focus:translate-y-0" href="#conteudo">
@@ -16,9 +28,10 @@ export function Storefront() {
             <img className="size-[27px] xs:size-[34px]" src={mark} alt="" width="34" height="34" />
             Riso Clube
           </a>
-          <nav className="flex gap-[clamp(.85rem,3vw,2.5rem)] text-[.9rem] font-[650] underline-offset-[.35em]" aria-label="Principal">
+          <nav className="flex items-center gap-3 text-[.9rem] font-[650] underline-offset-[.35em] xs:gap-[clamp(.85rem,3vw,2.5rem)]" aria-label="Principal">
             <a className="hover:underline" href="#catalogo">Catálogo</a>
-            <a className="hover:underline" href="#sobre">Sobre</a>
+            <a className="hidden hover:underline xs:inline" href="#sobre">Sobre</a>
+            <Account />
           </nav>
         </div>
       </header>
@@ -42,7 +55,8 @@ export function Storefront() {
           </div>
           <CoverStack />
         </section>
-        <CatalogSection />
+        <CatalogSection onBuy={openCheckout} />
+        <CheckoutDialog dialogRef={dialog} product={product} />
         <section className="border-t border-line py-[clamp(2.8rem,6vw,5rem)]" id="sobre" aria-labelledby="about-title">
           <div className="page-width grid items-end gap-4 md:grid-cols-2 md:gap-8">
             <div>

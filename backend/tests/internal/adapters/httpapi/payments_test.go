@@ -24,6 +24,24 @@ import (
 	"riso-clube-checkout/internal/domain/payments"
 )
 
+func TestPublicCheckoutConfig(t *testing.T) {
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	for _, mode := range []string{"local", payments.SourcePagsmile} {
+		handler := httpapi.New(logger, nil, nil, "http://localhost:8080", payments.New(nil, mode, nil, nil))
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/api/payments/config", nil))
+		var body map[string]string
+		if err := json.Unmarshal(res.Body.Bytes(), &body); res.Code != http.StatusOK || err != nil ||
+			body["mode"] != mode || res.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("modo %s: HTTP %d, corpo %s, erro %v", mode, res.Code, res.Body, err)
+		}
+		delete(body, "$schema")
+		if len(body) != 1 {
+			t.Errorf("a configuração pública deve expor apenas mode: %v", body)
+		}
+	}
+}
+
 func TestPaymentsWithPostgres(t *testing.T) {
 	dsn := os.Getenv("TEST_POSTGRES_DSN")
 	if dsn == "" {
@@ -76,7 +94,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 	store := postgres.NewPaymentStore(db, logger)
 	checkout := payments.New(store, "local",
 		func(ctx context.Context, _, cents int64, ref, scenario string) (payments.GatewayResult, error) {
-			if cents != 3990 || ref == "" {
+			if cents != 4000 || ref == "" {
 				t.Error("o provedor deve receber o preço do catálogo e a referência local")
 			}
 			if calls.Add(1) == 1 {
@@ -126,7 +144,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 		if res.Code != code {
 			t.Errorf("HTTP %d; esperado %d: %s", res.Code, code, res.Body)
 		} else if status != "" {
-			if err := json.Unmarshal(res.Body.Bytes(), &p); err != nil || p.Status != status || p.AmountCents != 3990 || p.Source != "local" {
+			if err := json.Unmarshal(res.Body.Bytes(), &p); err != nil || p.Status != status || p.AmountCents != 4000 || p.Source != "local" {
 				t.Errorf("pagamento inesperado: %s", res.Body)
 			}
 		}
@@ -209,7 +227,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 		releaseStale := make(chan struct{})
 		pagsmile := payments.New(store, payments.SourcePagsmile,
 			func(_ context.Context, userID, cents int64, ref, scenario string) (payments.GatewayResult, error) {
-				if userID <= 0 || cents != 3990 || ref == "" || scenario != "" {
+				if userID <= 0 || cents != 4000 || ref == "" || scenario != "" {
 					t.Error("dados incorretos na criação")
 				}
 				if creates.Add(1) == 2 {
@@ -218,7 +236,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 				return payments.GatewayResult{ID: "trade-" + ref, Status: "pending", CheckoutURL: checkoutURL}, nil
 			},
 			func(ctx context.Context, cents int64, ref string) (payments.GatewayStatus, error) {
-				if cents != 3990 || ref == "" {
+				if cents != 4000 || ref == "" {
 					t.Error("consulta deve usar a referência e o preço salvos")
 				}
 				switch queries.Add(1) {
@@ -249,7 +267,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 			expect(res, code)
 			var p httpapi.Payment
 			if err := json.Unmarshal(res.Body.Bytes(), &p); err != nil || p.ID == "" || p.Source != "pagsmile" ||
-				p.Status != status || p.Scenario != "" || p.PixCode != "" || p.AmountCents != 3990 {
+				p.Status != status || p.Scenario != "" || p.PixCode != "" || p.AmountCents != 4000 {
 				t.Fatalf("pagamento inesperado: %s", res.Body)
 			}
 			return p
@@ -319,6 +337,31 @@ func TestPaymentsWithPostgres(t *testing.T) {
 		recovered := read(refresh(tokens[0], timeout.ID, ""), 200, "approved")
 		if recovered.ProviderID != "trade-"+timeout.ID || creates.Load() != 2 || queries.Load() != 4 {
 			t.Fatal("uma criação não confirmada deve ser reconciliável sem criar outro pedido")
+		}
+	})
+
+	t.Run("preserva o preço anterior", func(t *testing.T) {
+		user, err := sessions.CurrentUser(ctx, tokens[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved, reserved, err := store.Reserve(ctx, user.ID, "preco-anterior", payments.Payment{
+			ID: "OLDPRICE", ProductID: "cidade-em-risco", AmountCents: 1890, Scenario: "approved", Source: "local",
+		})
+		if err != nil || !reserved {
+			t.Fatalf("reserva do pedido antigo: sucesso = %v, erro = %v", reserved, err)
+		}
+		if _, err := store.Finish(ctx, saved.ID, payments.GatewayResult{Status: "approved"}); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/payments",
+			strings.NewReader(`{"productId":"cidade-em-risco","scenario":"approved"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", "preco-anterior")
+		res := respond(req, tokens[0])
+		var p httpapi.Payment
+		if err := json.Unmarshal(res.Body.Bytes(), &p); res.Code != 200 || err != nil || p.ID != saved.ID || p.AmountCents != 1890 {
+			t.Fatalf("preço histórico alterado: HTTP %d, corpo %s, erro %v", res.Code, res.Body, err)
 		}
 	})
 }

@@ -13,17 +13,17 @@ type Product struct {
 
 var products = []Product{
 	{
-		ID: "cidade-em-risco", Name: "Cidade em Risco", PriceCents: 1890,
+		ID: "cidade-em-risco", Name: "Cidade em Risco", PriceCents: 1900,
 		Description: "Crônicas ilustradas sobre ruas, fachadas e pequenos encontros na cidade.",
 		CoverURL:    "/covers/cidade-em-risco.svg",
 	},
 	{
-		ID: "jardim-noturno", Name: "Jardim Noturno", PriceCents: 2490,
+		ID: "jardim-noturno", Name: "Jardim Noturno", PriceCents: 2500,
 		Description: "Desenhos e poemas sobre um jardim que ganha vida depois que escurece.",
 		CoverURL:    "/covers/jardim-noturno.svg",
 	},
 	{
-		ID: "ruido-de-papel", Name: "Ruído de Papel", PriceCents: 3990,
+		ID: "ruido-de-papel", Name: "Ruído de Papel", PriceCents: 4000,
 		Description: "Colagens e experimentos gráficos feitos com recortes e sobras de impressão.",
 		CoverURL:    "/covers/ruido-de-papel.svg",
 	},

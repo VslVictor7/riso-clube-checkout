@@ -52,6 +52,24 @@ type NonReadonly<T> = [T] extends [UnionToIntersection<T>] ? {
 } : DistributeReadOnlyOverUnions<T>;
 
 /**
+ * Modo ativo para novos pagamentos Pix.
+ */
+export type CheckoutConfigOutputBodyMode = typeof CheckoutConfigOutputBodyMode[keyof typeof CheckoutConfigOutputBodyMode];
+
+
+export const CheckoutConfigOutputBodyMode = {
+  local: 'local',
+  pagsmile: 'pagsmile',
+} as const;
+
+export interface CheckoutConfigOutputBody {
+  /** A URL to the JSON Schema for this object. */
+  readonly $schema?: string;
+  /** Modo ativo para novos pagamentos Pix. */
+  mode: CheckoutConfigOutputBodyMode;
+}
+
+/**
  * ID retornado em GET /api/products.
  */
 export type CreatePaymentInputBodyProductId = typeof CreatePaymentInputBodyProductId[keyof typeof CreatePaymentInputBodyProductId];
@@ -1028,6 +1046,154 @@ export const useCreatePayment = <TError = globalThis.Error & { info?: ErrorModel
       > => {
       return useMutation(getCreatePaymentMutationOptions(options), queryClient);
     }
+
+export type getCheckoutConfigResponse200 = {
+  data: CheckoutConfigOutputBody
+  status: 200
+}
+
+export type getCheckoutConfigResponseDefault = {
+  data: ErrorModel
+  status: Exclude<HTTPStatusCodes, 200>
+}
+
+export type getCheckoutConfigResponseSuccess = (getCheckoutConfigResponse200) & {
+  headers: Headers;
+};
+export type getCheckoutConfigResponseError = (getCheckoutConfigResponseDefault) & {
+  headers: Headers;
+};
+
+export const getGetCheckoutConfigUrl = () => {
+
+
+
+
+  return `/api/payments/config`
+}
+
+/**
+ * Informa se novos pagamentos devem usar um cenário de simulação local ou o checkout hospedado da Pagsmile.
+ * @summary Consultar o modo do checkout
+ */
+export const getCheckoutConfig = async ( options?: RequestInit): Promise<getCheckoutConfigResponseSuccess> => {
+
+  const res = await fetch(getGetCheckoutConfigUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: getCheckoutConfigResponseError['data'], status?: number} = new globalThis.Error();
+    err.status = res.status;
+    try {
+      err.info = body ? JSON.parse(body) : {};
+    } catch (cause) {
+      Object.defineProperty(err, 'cause', { value: cause, configurable: true, writable: true });
+    }
+    throw err;
+  }
+  const data: getCheckoutConfigResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getCheckoutConfigResponseSuccess
+}
+
+
+
+
+
+export const getGetCheckoutConfigQueryKey = () => {
+    return [
+    `/api/payments/config`
+    ] as const;
+    }
+
+
+export const getGetCheckoutConfigQueryOptions = <TData = Awaited<ReturnType<typeof getCheckoutConfig>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCheckoutConfig>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCheckoutConfigQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCheckoutConfig>>> = ({ signal }) => getCheckoutConfig({ signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCheckoutConfig>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetCheckoutConfigQueryResult = NonNullable<Awaited<ReturnType<typeof getCheckoutConfig>>>
+export type GetCheckoutConfigQueryError = globalThis.Error & { info?: ErrorModel; status?: number }
+
+
+/**
+ * Informa se novos pagamentos devem usar um cenário de simulação local ou o checkout hospedado da Pagsmile.
+ * @summary Consultar o modo do checkout
+ */
+export function useGetCheckoutConfig<TData = Awaited<ReturnType<typeof getCheckoutConfig>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCheckoutConfig>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCheckoutConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getCheckoutConfig>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Informa se novos pagamentos devem usar um cenário de simulação local ou o checkout hospedado da Pagsmile.
+ * @summary Consultar o modo do checkout
+ */
+export function useGetCheckoutConfig<TData = Awaited<ReturnType<typeof getCheckoutConfig>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCheckoutConfig>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCheckoutConfig>>,
+          TError,
+          Awaited<ReturnType<typeof getCheckoutConfig>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Informa se novos pagamentos devem usar um cenário de simulação local ou o checkout hospedado da Pagsmile.
+ * @summary Consultar o modo do checkout
+ */
+export function useGetCheckoutConfig<TData = Awaited<ReturnType<typeof getCheckoutConfig>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCheckoutConfig>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Informa se novos pagamentos devem usar um cenário de simulação local ou o checkout hospedado da Pagsmile.
+ * @summary Consultar o modo do checkout
+ */
+export function useGetCheckoutConfig<TData = Awaited<ReturnType<typeof getCheckoutConfig>>, TError = globalThis.Error & { info?: ErrorModel; status?: number }>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getCheckoutConfig>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetCheckoutConfigQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export type getPaymentResponse200 = {
   data: Payment

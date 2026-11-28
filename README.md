@@ -19,15 +19,23 @@ npm ci
 npm run dev
 ```
 
-Abra `http://localhost:5173`. O Vite encaminha `/api` para o Go. Rode `npm run generate:api` quando o OpenAPI mudar: o Orval atualiza `src/shared/api/generated.ts` com os tipos, as funções `fetch` e os hooks e chaves do TanStack Query. O arquivo gerado está no Git para que o build funcione sem uma API rodando. `npm run lint` e `npm run build` verificam o frontend.
+Abra `http://localhost:5173`. O Vite encaminha `/api` para o Go. Rode `npm run generate:api` quando o OpenAPI mudar: o Orval atualiza `src/shared/api/generated.ts` com os tipos, as funções `fetch` e os hooks e chaves do TanStack Query. O arquivo gerado está no Git para que o build funcione sem uma API rodando. `npm test`, `npm run lint` e `npm run build` verificam o frontend.
+
+Para testar login e checkout pelo Vite, configure `PUBLIC_ORIGIN=http://localhost:5173` no `.env` e recrie o serviço `app`. Para usar a vitrine servida pelo Go, volte para `PUBLIC_ORIGIN=http://localhost:8080`.
 
 ## Conta de demonstração
 
 Preencha `DEMO_EMAIL` e `DEMO_PASSWORD` no `.env` antes de subir o Compose. A senha deve ter de 12 a 128 bytes. Na inicialização, Goose aplica as migrações e a aplicação cria a conta se o e-mail ainda não existir. Esses valores provisionam a conta inicial; mudar a variável de senha não altera uma conta já cadastrada. Sem as duas variáveis, a aplicação sobe sem criar uma conta.
 
-No Swagger, use `POST /api/auth/session` com `email` e `password`. O navegador guarda o cookie `HttpOnly`; use `GET /api/auth/session` para consultar a conta e `DELETE /api/auth/session` para revogar a sessão. A sessão expira em 12 horas. Abra a aplicação pela origem definida em `PUBLIC_ORIGIN` (por padrão `http://localhost:8080`); no deploy, configure a origem pública HTTPS para ativar o cookie `Secure`.
+Na vitrine, use **Entrar** no cabeçalho ou entre ao iniciar uma compra. Depois do login, **Minha conta** mostra a sessão atual e oferece a opção de sair. No Swagger, use `POST /api/auth/session` com `email` e `password`, `GET /api/auth/session` para consultar a conta e `DELETE /api/auth/session` para revogar a sessão. O navegador guarda o cookie `HttpOnly`, e a sessão expira em 12 horas. Abra a aplicação pela origem definida em `PUBLIC_ORIGIN` (por padrão `http://localhost:8080`); no deploy, configure a origem pública HTTPS para ativar o cookie `Secure`.
 
 ## Criar um checkout Pix
+
+Na vitrine, clique **Comprar** em um dos zines e entre com a conta de demonstração. No modo `local`, escolha um cenário e clique **Simular pagamento Pix** para ver o resultado. No modo `pagsmile`, clique **Iniciar pagamento Pix**; a tela mostra o link hospedado e oferece **Atualizar status** enquanto necessário. A vitrine consulta o modo ativo em `GET /api/payments/config`, que não expõe credenciais.
+
+Se o navegador perder a resposta ou a aba for recarregada, volte ao mesmo zine e use **Recuperar tentativa**. A aba guarda a chave e o cenário por conta e zine, para que a solicitação recupere o mesmo pedido. A sessão permanece no cookie `HttpOnly`.
+
+O catálogo usa preços em reais inteiros porque o checkout hospedado do sandbox exibiu um total arredondado para um pedido com centavos. A API mantém os preços em centavos e valida o valor exato. Pedidos existentes conservam o preço registrado na criação.
 
 No Swagger, faça login e envie `POST /api/payments` com `Idempotency-Key: compra-01`. A API define o preço pelo catálogo e salva o valor em centavos.
 
@@ -54,4 +62,4 @@ Para executar também o teste de concorrência, persistência e acesso por conta
 
 ## Uso de IA
 
-O OpenCode auxiliou no planejamento, na implementação do backend, na documentação OpenAPI e nos testes locais. Também auxiliou na criação da vitrine, das capas vetoriais e na configuração do Orval e do build Docker. O candidato definiu as escolhas de arquitetura, revisou as etapas anteriores e executou o teste avulso da Pagsmile no sandbox. Ele confirmou a criação e consulta do checkout pelo Riso Clube, que retornou `pending`; a liquidação do Pix e a entrega de webhooks ainda não foram verificadas.
+O OpenCode auxiliou no planejamento, na implementação do backend, na documentação OpenAPI e nos testes locais. Também auxiliou na criação da vitrine, das capas vetoriais, do fluxo de compra no navegador e na configuração do Orval e do build Docker. O candidato definiu as escolhas de arquitetura, revisou as etapas anteriores e executou o teste avulso da Pagsmile no sandbox. Ele confirmou a criação e consulta do checkout pelo Riso Clube, que retornou `pending`; a liquidação do Pix e a entrega de webhooks ainda não foram verificadas.

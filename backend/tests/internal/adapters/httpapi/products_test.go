@@ -36,7 +36,7 @@ func TestPublicCatalog(t *testing.T) {
 	}
 	get("/api/products", &products)
 	wantIDs := []string{"cidade-em-risco", "jardim-noturno", "ruido-de-papel"}
-	wantPrices := []int64{1890, 2490, 3990}
+	wantPrices := []int64{1900, 2500, 4000}
 	if len(products) != len(wantIDs) {
 		t.Fatalf("catálogo veio com %d produtos; esperado %d", len(products), len(wantIDs))
 	}

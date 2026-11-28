@@ -1,9 +1,10 @@
+import type { Product } from '../../shared/api/generated'
+import { formatBRL } from '../../shared/format-brl'
 import { useCatalog } from './use-catalog'
 
-const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
 const messageBox = 'border border-line p-5 text-muted'
 
-export function CatalogSection() {
+export function CatalogSection({ onBuy }: { onBuy: (product: Product) => void }) {
   const products = useCatalog()
 
   return (
@@ -42,9 +43,12 @@ export function CatalogSection() {
                 </div>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-[.7rem] gap-y-[.35rem]">
                   <h3 className="font-display text-[clamp(1.35rem,2.25vw,1.85rem)] leading-[1.1] tracking-[-.035em]">{product.name}</h3>
-                  <p className="text-[.91rem] font-[750] whitespace-nowrap">{reais.format(product.priceCents / 100)}</p>
+                  <p className="text-[.91rem] font-[750] whitespace-nowrap">{formatBRL(product.priceCents)}</p>
                 </div>
                 <p className="mt-[.45rem] text-[.92rem] leading-[1.55] text-muted">{product.description}</p>
+                <button className="store-action mt-3 cursor-pointer" type="button" onClick={() => onBuy(product)} aria-label={`Comprar ${product.name}`}>
+                  Comprar <span aria-hidden="true">↗</span>
+                </button>
               </li>
             ))}
           </ul>

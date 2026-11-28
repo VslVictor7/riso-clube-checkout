@@ -14,7 +14,7 @@ type Product struct {
 	ID          string `json:"id" doc:"Identificador usado como productId no checkout." example:"ruido-de-papel"`
 	Name        string `json:"name" doc:"Nome do zine." example:"Ruído de Papel"`
 	Description string `json:"description" doc:"Descrição do zine na vitrine."`
-	PriceCents  int64  `json:"priceCents" doc:"Preço atual em centavos de real." example:"3990"`
+	PriceCents  int64  `json:"priceCents" doc:"Preço atual em centavos de real." example:"4000"`
 	CoverURL    string `json:"coverUrl,omitempty" format:"uri-reference" doc:"Caminho da capa na mesma origem da loja, quando disponível." example:"/covers/ruido-de-papel.svg"`
 }
 

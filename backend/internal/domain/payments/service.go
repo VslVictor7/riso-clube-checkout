@@ -87,6 +87,11 @@ func New(store Store, source string,
 	return &Service{store: store, source: source, create: create, query: query}
 }
 
+// Mode informa qual fluxo o comprador deve usar para iniciar um Pix.
+func (s *Service) Mode() string {
+	return s.source
+}
+
 // Create só chama o gateway se este pedido conseguiu a reserva no banco.
 func (s *Service) Create(ctx context.Context, userID int64, key, productID, scenario string) (Payment, bool, error) {
 	product, ok := catalog.Find(productID)
