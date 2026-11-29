@@ -28,15 +28,17 @@ test('entra, simula um Pix, consulta o histórico e encerra a sessão', { timeou
   )
 
   await page.goto('/')
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
-  const login = page.getByRole('dialog', { name: 'Entrar no Riso Clube' })
-  await login.getByLabel('E-mail').fill(DEMO_EMAIL)
-  await login.getByLabel('Senha').fill(DEMO_PASSWORD)
-  await login.getByRole('button', { name: 'Entrar', exact: true }).click()
-
-  const account = page.getByRole('dialog', { name: 'Minha conta' })
-  await account.getByRole('button', { name: 'Sair da conta' }).waitFor()
-  await account.getByRole('button', { name: 'Fechar' }).click()
+  const ordersLink = page.getByRole('link', { name: 'Meus pedidos', exact: true })
+  await ordersLink.click()
+  await page.waitForURL('/pedidos')
+  const orders = page.getByRole('main')
+  await orders.getByRole('heading', { name: 'Meus pedidos', level: 1 }).waitFor()
+  await orders.getByText('Entre para ver seus pedidos.', { exact: true }).waitFor()
+  await orders.getByLabel('E-mail').fill(DEMO_EMAIL)
+  await orders.getByLabel('Senha').fill(DEMO_PASSWORD)
+  await orders.getByRole('button', { name: 'Entrar', exact: true }).click()
+  await orders.getByRole('button', { name: 'Sair da conta' }).waitFor()
+  await orders.getByRole('link', { name: 'Voltar à vitrine', exact: true }).click()
 
   await page.getByRole('button', { name: `Comprar ${product}`, exact: true }).click()
   const checkout = page.getByRole('dialog', { name: 'Checkout Pix' })
@@ -52,24 +54,28 @@ test('entra, simula um Pix, consulta o histórico e encerra a sessão', { timeou
   equal(payment.source, 'local')
   await checkout.getByRole('heading', { name: 'Pagamento aprovado', exact: true }).waitFor()
 
-  await page.reload()
+  await checkout.getByRole('button', { name: 'Fechar', exact: true }).click()
   const [listed] = await Promise.all([
     page.waitForResponse((response) => response.url() === `${origin}/api/payments` && response.request().method() === 'GET'),
-    page.getByRole('button', { name: 'Minha conta', exact: true }).click(),
+    ordersLink.click(),
   ])
   equal(listed.status(), 200)
   const history: Payment[] = await listed.json()
-  ok(history.some((row) => row.id === payment.id && row.status === payment.status), 'O pedido deve persistir após recarregar a página.')
-  const row = account.getByRole('region', { name: 'Histórico de pagamentos' })
+  ok(history.some((row) => row.id === payment.id && row.status === payment.status), 'O pedido deve aparecer na página Meus pedidos.')
+  equal((await page.reload())?.status(), 200)
+  const orderHistory = orders.getByRole('region', { name: 'Histórico de pagamentos' })
+  const row = orderHistory
     .getByRole('listitem').filter({ hasText: product }).first()
   await row.getByText('Pagamento aprovado', { exact: true }).waitFor()
+  equal(await row.locator('img').getAttribute('src'), '/covers/ruido-de-papel.svg')
 
   const [logout] = await Promise.all([
     page.waitForResponse((response) => response.url() === `${origin}/api/auth/session` && response.request().method() === 'DELETE'),
-    account.getByRole('button', { name: 'Sair da conta' }).click(),
+    orders.getByRole('button', { name: 'Sair da conta' }).click(),
   ])
   equal(logout.status(), 204)
-  await page.getByRole('button', { name: 'Entrar', exact: true }).waitFor()
+  await orders.getByRole('button', { name: 'Entrar', exact: true }).waitFor()
+  equal(await orderHistory.count(), 0)
   equal((await page.request.get('/api/payments')).status(), 401)
 })
 
@@ -92,7 +98,7 @@ test('retoma um Pix Pagsmile pelo histórico após fechar a aba', { timeout: 60_
 
   const browser = await chromium.launch({ timeout: 10_000 })
   t.after(() => browser.close())
-  const context = await browser.newContext({ baseURL: origin })
+  const context = await browser.newContext({ baseURL: origin, viewport: { width: 320, height: 700 } })
   context.setDefaultTimeout(8_000)
   await context.route('**/*', async (route) => {
     const request = route.request()
@@ -138,9 +144,8 @@ test('retoma um Pix Pagsmile pelo histórico após fechar a aba', { timeout: 60_
   await first.close()
 
   const resumed = await context.newPage()
-  await resumed.goto('/')
+  equal((await resumed.goto('/pedidos'))?.status(), 200)
   equal(await resumed.evaluate(() => sessionStorage.length), 0)
-  await resumed.getByRole('button', { name: 'Minha conta', exact: true }).click()
   const history = resumed.getByRole('region', { name: 'Histórico de pagamentos' })
   const row = history.getByRole('listitem').filter({ hasText: product })
   const status = row.getByText('Aguardando pagamento', { exact: true })
@@ -149,6 +154,8 @@ test('retoma um Pix Pagsmile pelo histórico após fechar a aba', { timeout: 60_
 
   await status.waitFor()
   equal(await link.getAttribute('href'), checkoutUrl)
+  equal(await link.getAttribute('target'), '_blank')
+  equal(await resumed.evaluate(() => document.documentElement.scrollWidth), 320)
   equal(refreshes, 0, 'Abrir o histórico não deve consultar o gateway.')
 
   await refresh.click()

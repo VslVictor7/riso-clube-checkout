@@ -29,6 +29,7 @@ func TestStorefrontWithAPI(t *testing.T) {
 		status        int
 	}{
 		{"/", "<h1>Riso Clube</h1>", http.StatusOK},
+		{"/pedidos", "<h1>Riso Clube</h1>", http.StatusOK},
 		{"/assets/index.js", "export {}", http.StatusOK},
 		{"/covers/ruido-de-papel.svg", "<svg/>", http.StatusOK},
 		{"/api/products", `"ruido-de-papel"`, http.StatusOK},

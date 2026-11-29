@@ -8,7 +8,8 @@
   <rect x="16" y="16" width="328" height="448" fill="none" stroke="#25352e" stroke-width="1.5"/>
   <text x="32" y="48" fill="#25352e" font-size="12" font-family="monospace" letter-spacing="3">CRÔNICAS URBANAS / 01</text>
   <g fill="#25352e" font-family="Georgia, serif" font-weight="bold" font-size="64" letter-spacing="-4">
-    <text x="30" y="117">CIDADE</text><text x="30" y="177">EM RISCO</text>
+    <text x="30" y="117">CIDADE</text>
+    <text x="30" y="177" font-size="60">EM RISCO</text>
   </g>
   <rect x="29" y="200" width="302" height="222" fill="url(#grid)"/>
   <circle cx="264" cy="260" r="40" fill="#e15d3d"/>

@@ -25,7 +25,9 @@ func New(logger *slog.Logger, pingDatabase func(context.Context) error, sessions
 	mux := http.NewServeMux()
 	config := huma.DefaultConfig("Riso Clube", "0.1.0")
 	config.DocsRenderer = huma.DocsRendererSwaggerUI
-	config.Info.Description = "As respostas incluem o header `X-Request-ID` para correlação com os logs."
+	config.Info.Description = "Documentação da API do Riso Clube, loja de zines independentes. " +
+		"Consulte o catálogo, gerencie a sessão e acompanhe pedidos Pix no histórico da conta. " +
+		"O checkout usa o sandbox da Pagsmile ou o simulador local, conforme a configuração da instância."
 	api := humago.New(mux, config)
 
 	huma.Register(api, huma.Operation{

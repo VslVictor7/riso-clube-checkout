@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type { SubmitEvent } from 'react'
 import { getGetSessionQueryKey, useLogin } from '../../shared/api/generated'
 
-export function LoginForm() {
+export function LoginForm({ message = 'Use sua conta de demonstração para entrar.' }: { message?: string }) {
   const queryClient = useQueryClient()
   const login = useLogin({
     mutation: {
@@ -19,7 +19,7 @@ export function LoginForm() {
 
   return (
     <form onSubmit={submit} className="grid gap-3">
-      <p className="text-sm text-muted">Use sua conta de demonstração para entrar.</p>
+      <p className="text-sm text-muted">{message}</p>
       <fieldset disabled={login.isPending} className="grid gap-3">
         <label className="grid gap-1 text-sm font-semibold">
           E-mail

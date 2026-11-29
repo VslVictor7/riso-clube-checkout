@@ -8,7 +8,7 @@
   <path d="M19 18h322v444H19z" fill="none" stroke="#2e2622"/>
   <text x="32" y="47" fill="#211914" font-family="monospace" font-size="12" font-weight="bold" letter-spacing="2">RECORTES / COLAGENS / 03</text>
   <path d="M26 123l274-60 23 117-281 50z" fill="#f4dfb7"/>
-  <text x="48" y="175" transform="rotate(-10 48 175)" fill="#2b2925" font-family="Georgia, serif" font-weight="bold" font-size="87" letter-spacing="-6">RUÍDO</text>
+  <text x="45" y="196" transform="rotate(-10 45 196)" fill="#2b2925" font-family="Georgia, serif" font-weight="bold" font-size="77" letter-spacing="-6">RUÍDO</text>
   <path d="M47 211l277-17 4 98-287 9z" fill="#2b2925"/>
   <text x="53" y="276" fill="#f4dfb7" font-family="Arial, sans-serif" font-size="54" font-weight="900" letter-spacing="-4">DE PAPEL</text>
   <path d="M29 355l56-42 43 30 50-35 58 20 72-23 21 115H30z" fill="url(#dots)"/>

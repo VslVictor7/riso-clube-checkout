@@ -3,13 +3,14 @@
 Loja de zines independentes com checkout Pix no sandbox da Pagsmile e um simulador local para demonstração sem credenciais.
 
 - **Aplicação hospedada:** [riso-clube.santoslabs.org](https://riso-clube.santoslabs.org)
-- **Documentação da API:** [Swagger UI](https://riso-clube.santoslabs.org/docs) · [OpenAPI (JSON)](https://riso-clube.santoslabs.org/openapi.json)
 
 O objetivo é demonstrar um fluxo de compra completo, da escolha do zine à consulta de um pedido Pix persistido, em um ambiente de testes sem movimentar dinheiro real.
 
 ## Sumário
 
 - [Roteiro de avaliação](#roteiro-de-avaliação)
+- [Documentação da API hospedada](#documentação-da-api-hospedada)
+- [Capturas de tela](#capturas-de-tela)
 - [Execução local com Docker](#execução-local-com-docker)
 - [Variáveis de ambiente](#variáveis-de-ambiente)
 - [Tecnologias e arquitetura](#tecnologias-e-arquitetura)
@@ -25,15 +26,32 @@ O objetivo é demonstrar um fluxo de compra completo, da escolha do zine à cons
 
 **Aplicação hospedada · sandbox Pagsmile**
 
-1. Abra a [vitrine hospedada](https://riso-clube.santoslabs.org) e entre com a conta de avaliação enviada por e-mail.
+1. Abra **Meus pedidos** na [vitrine hospedada](https://riso-clube.santoslabs.org) e entre com a conta de avaliação enviada por e-mail. Use **Voltar à vitrine** para escolher um zine.
 2. Escolha um zine, clique em **Comprar** e depois em **Iniciar pagamento Pix**. Use **Abrir checkout Pix** para ver o pedido e a taxa nos **Detalhes** da Pagsmile. Não pague o Pix.
-3. Volte à loja, feche o diálogo de checkout e abra **Minha conta**. Use **Atualizar status** no mesmo pedido. Enquanto o Pix estiver pendente, a loja mostra **Aguardando pagamento** e permite reabrir o checkout salvo.
+3. Volte à loja, feche o diálogo de checkout e abra **Meus pedidos**. Use **Atualizar status** no mesmo pedido. Enquanto o Pix estiver pendente, a loja mostra **Aguardando pagamento** e permite reabrir o checkout salvo.
 
 **Docker · simulador local**
 
-1. [Suba a loja com Docker](#execução-local-com-docker), abra a [vitrine local](http://localhost:8080/) e entre com o e-mail e a senha definidos no `.env`.
+1. [Suba a loja com Docker](#execução-local-com-docker), abra a [vitrine local](http://localhost:8080/) e entre em **Meus pedidos** com o e-mail e a senha definidos no `.env`. Use **Voltar à vitrine** para escolher um zine.
 2. Clique em **Comprar**, selecione **Aprovado** e simule o Pix. Use **Nova tentativa** para repetir com **Recusado**.
-3. Abra **Minha conta** e confira o zine, o valor e o status de cada pedido. Clique em **Sair da conta** para voltar ao estado **Entrar**.
+3. Feche o checkout e abra **Meus pedidos** para conferir o zine, o valor e o status de cada pedido. Clique em **Sair da conta** para voltar ao formulário de login.
+
+## Documentação da API hospedada
+
+- [Swagger UI hospedado](https://riso-clube.santoslabs.org/docs) — documentação interativa dos endpoints da aplicação hospedada.
+- [Especificação OpenAPI hospedada (JSON)](https://riso-clube.santoslabs.org/openapi.json) — contrato da API no mesmo domínio da vitrine.
+
+## Capturas de tela
+
+### Vitrine
+
+![Vitrine do Riso Clube no desktop, com as capas, os preços e os botões de compra dos três zines](docs/images/vitrine-desktop.png)
+
+### Meus pedidos
+
+Exemplo com dados fictícios: um Pix pendente pode ser retomado ou consultado pelo histórico, e uma compra simulada aparece como aprovada.
+
+![Página Meus pedidos no desktop, com um Pix pendente e os botões Abrir checkout Pix e Atualizar status](docs/images/meus-pedidos-desktop.png)
 
 ## Execução local com Docker
 
@@ -215,7 +233,7 @@ Para testar login e checkout pelo Vite, configure `PUBLIC_ORIGIN=http://localhos
 
 Preencha `DEMO_EMAIL` e `DEMO_PASSWORD` no `.env` antes de subir o Compose. A senha deve ter de 12 a 128 caracteres. Na inicialização, Goose aplica as migrações e a aplicação cria a conta se o e-mail ainda não existir. Esses valores provisionam a conta inicial; mudar a variável de senha não altera uma conta já cadastrada. Sem as duas variáveis, a aplicação sobe sem criar uma conta.
 
-Na vitrine, use **Entrar** no cabeçalho ou entre ao iniciar uma compra. Depois do login, **Minha conta** mostra o histórico e oferece a opção de sair. No Swagger, use `POST /api/auth/session` com `email` e `password`, `GET /api/auth/session` para consultar a conta e `DELETE /api/auth/session` para revogar a sessão. O navegador guarda o cookie `HttpOnly`, e a sessão expira em 12 horas. Abra a aplicação pela origem definida em `PUBLIC_ORIGIN` (por padrão `http://localhost:8080`); no deploy, configure a origem pública HTTPS para ativar o cookie `Secure`.
+Na vitrine, use **Meus pedidos** no cabeçalho ou entre ao iniciar uma compra. A página **Meus pedidos** mostra o login quando não há sessão e o histórico com a opção de sair quando há sessão. No Swagger, use `POST /api/auth/session` com `email` e `password`, `GET /api/auth/session` para consultar a conta e `DELETE /api/auth/session` para revogar a sessão. O navegador guarda o cookie `HttpOnly`, e a sessão expira em 12 horas. Abra a aplicação pela origem definida em `PUBLIC_ORIGIN` (por padrão `http://localhost:8080`); no deploy, configure a origem pública HTTPS para ativar o cookie `Secure`.
 
 ## Checkout Pix e integração com a Pagsmile
 
@@ -250,7 +268,7 @@ O percentual de **0,5%** foi observado nesse checkout. A aplicação guarda o va
 
 ## Histórico de pagamentos
 
-Abra **Minha conta** para ver zine, data, valor registrado e status, do pedido mais recente ao mais antigo. A lista é consultada ao abrir e mostra o último status salvo. Pela API, `GET /api/payments` lista os pagamentos da conta autenticada e `GET /api/payments/{id}` consulta um pedido específico; ambas leem o PostgreSQL sem chamar a Pagsmile. Um ID inexistente ou de outra conta retorna `404`; sem sessão válida, ambas retornam `401`.
+Abra **Meus pedidos** (`/pedidos`) para ver a capa, quando disponível, o zine, a data, o valor registrado e o status, do pedido mais recente ao mais antigo. A lista é consultada ao abrir e mostra o último status salvo. Pela API, `GET /api/payments` lista os pagamentos da conta autenticada e `GET /api/payments/{id}` consulta um pedido específico; ambas leem o PostgreSQL sem chamar a Pagsmile. Um ID inexistente ou de outra conta retorna `404`; sem sessão válida, ambas retornam `401`.
 
 Para retomar um Pix Pagsmile, mesmo depois de fechar a aba, entre na mesma conta e procure o pedido no histórico. **Abrir checkout Pix** reaproveita o link salvo de um pedido pendente, quando disponível. **Atualizar status** consulta o provedor para o pedido existente. Nenhuma dessas ações cria outro Pix.
 
@@ -280,8 +298,9 @@ No GitHub Actions, a publicação no GHCR depende dos testes Go com PostgreSQL t
 
 | Ferramenta | Etapas e finalidade |
 | --- | --- |
-| **OpenCode** | Apoiou o planejamento e a divisão em etapas. Sugeriu e implementou trechos da API em Go, migrações e consultas PostgreSQL, autenticação, idempotência e integração com o sandbox. No frontend, auxiliou na vitrine e nas capas, na geração do cliente Orval, no formulário Pix e no histórico. Também ajudou a configurar Docker e GitHub Actions, escrever testes e documentar a execução. O objetivo foi acelerar a implementação e exercitar casos de erro e concorrência. |
-| **ChatGPT** | Usado em uma conversa separada para comparar o projeto com os critérios do desafio e priorizar melhorias de entrega, como a clareza da demonstração e do README. |
+| **Codex** | Apoiou o planejamento e a divisão em etapas. Sugeriu e implementou trechos da API em Go, migrações e consultas PostgreSQL, autenticação, idempotência e integração com o sandbox. No frontend, auxiliou na vitrine e nas capas, na geração do cliente Orval, no formulário Pix e no histórico. Também ajudou a configurar Docker e GitHub Actions, escrever testes e documentar a execução. O objetivo foi acelerar a implementação e exercitar casos de erro e concorrência. |
+| **OpenCode** | Usado em uma conversa separada para comparar o projeto com os critérios do desafio e priorizar melhorias de entrega, como a clareza da demonstração e do README. |
+
 
 **Instruções para o agente.** Os arquivos [`AGENTS.md`](AGENTS.md), [`backend/AGENTS.md`](backend/AGENTS.md) e [`frontend/AGENTS.md`](frontend/AGENTS.md) deram contexto ao OpenCode durante as alterações. Eles registram decisões e limites do projeto: arquitetura hexagonal no Go, OpenAPI como fonte do cliente React, padrões visuais da vitrine, testes com dados fictícios e necessidade de autorização antes de chamadas reais ao sandbox. Assim, as orientações usadas pelo agente ficaram versionadas e podem ser revisadas junto com o código.
 

@@ -19,8 +19,8 @@ export function PaymentHistory({ userId, onUnauthorized }: { userId: number; onU
   const catalog = useCatalog()
 
   return (
-    <section className="grid gap-3 border-t border-line pt-4" aria-labelledby="payment-history-title">
-      <h3 className="font-display text-2xl" id="payment-history-title">Histórico de pagamentos</h3>
+    <section className="grid gap-3" aria-labelledby="payment-history-title">
+      <h2 className="font-display text-2xl" id="payment-history-title">Histórico de pagamentos</h2>
       {payments.isPending ? (
         <p role="status" className="text-sm text-muted">Carregando seus pedidos…</p>
       ) : payments.isError ? (
@@ -41,28 +41,40 @@ export function PaymentHistory({ userId, onUnauthorized }: { userId: number; onU
       ) : payments.data.length === 0 ? (
         <p className="text-sm text-muted">Você ainda não tem pedidos.</p>
       ) : (
-        <ul role="list" className="grid divide-y divide-line">
-          {payments.data.map((payment) => (
-            <li key={payment.id} className="grid gap-1 py-3 first:pt-0 last:pb-0">
-              <div className="flex justify-between gap-3">
-                <p className="min-w-0 font-semibold wrap-break-word">
-                  {catalog.data?.find((product) => product.id === payment.productId)?.name ?? payment.productId}
-                </p>
-                <p className="text-sm font-semibold whitespace-nowrap">{formatBRL(payment.amountCents)}</p>
-              </div>
-              <p className="text-sm" role="status">{paymentStatusLabel[payment.status]}</p>
-              <p className="text-xs text-muted">
-                <time dateTime={payment.createdAt}>{date.format(new Date(payment.createdAt))}</time>
-                {' · '}
-                {payment.source === 'pagsmile' ? 'Pagsmile (valor do pedido)' : 'Simulação'}
-              </p>
-              {canResumePayment(payment) && (
-                <div className="mt-2">
-                  <PaymentActions payment={payment} userId={userId} onUnauthorized={onUnauthorized} />
+        <ul role="list" className="grid gap-3">
+          {payments.data.map((payment) => {
+            const product = catalog.data?.find((entry) => entry.id === payment.productId)
+            return (
+              <li key={payment.id} className="grid min-w-0 gap-3 border border-line bg-shelf p-3 sm:p-4">
+                <div className="flex items-start gap-3 sm:gap-4">
+                  {product?.coverUrl && (
+                    <img className="aspect-[3/4] h-auto w-14 shrink-0 border border-line object-cover sm:w-18" src={product.coverUrl} alt="" width={72} height={96} loading="lazy" />
+                  )}
+                  <div className="grid min-w-0 flex-1 items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-4">
+                    <div>
+                      <h3 className="font-display text-lg leading-tight wrap-break-word">{product?.name ?? payment.productId}</h3>
+                      <p className="mt-1 text-xs text-muted">
+                        <time dateTime={payment.createdAt}>{date.format(new Date(payment.createdAt))}</time>
+                        {' · '}
+                        {payment.source === 'pagsmile' ? 'Pagsmile (valor do pedido)' : 'Simulação'}
+                      </p>
+                    </div>
+                    <div className="grid justify-items-start gap-1 sm:justify-items-end sm:text-right">
+                      <p className="font-semibold whitespace-nowrap">{formatBRL(payment.amountCents)}</p>
+                      <p className="border border-line px-2 py-0.5 text-xs font-semibold" role="status">
+                        {paymentStatusLabel[payment.status]}
+                      </p>
+                    </div>
+                  </div>
                 </div>
-              )}
-            </li>
-          ))}
+                {canResumePayment(payment) && (
+                  <div className="border-t border-line pt-3">
+                    <PaymentActions payment={payment} userId={userId} onUnauthorized={onUnauthorized} />
+                  </div>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
     </section>

@@ -8,9 +8,9 @@ export function useSession() {
   })
 }
 
-export function SessionPanel({ session, children }: { session: ReturnType<typeof useSession>; children: ReactNode }) {
+export function SessionPanel({ session, children, loginMessage }: { session: ReturnType<typeof useSession>; children: ReactNode; loginMessage?: string }) {
   if (session.isPending) return <p role="status" className="text-sm text-muted">Verificando sua sessão…</p>
-  if (session.error?.status === 401) return <LoginForm />
+  if (session.error?.status === 401) return <LoginForm message={loginMessage} />
   if (session.isError) {
     return (
       <div className="grid gap-3">
