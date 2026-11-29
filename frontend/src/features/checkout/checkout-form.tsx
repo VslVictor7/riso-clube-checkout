@@ -74,6 +74,9 @@ export function CheckoutForm({ userId, product, onUnauthorized }: Props) {
         {refresh.isError && (
           <p role="alert" className="text-sm text-accent">{refresh.error.info?.detail ?? 'Não foi possível atualizar o status. Tente novamente.'}</p>
         )}
+        {checkoutUrl && (
+          <p className="text-sm text-muted">A Pagsmile informa eventuais taxas e o total a pagar no checkout.</p>
+        )}
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
           {checkoutUrl && (
             <a className="store-action" href={checkoutUrl} target="_blank" rel="noopener noreferrer">
@@ -121,7 +124,7 @@ export function CheckoutForm({ userId, product, onUnauthorized }: Props) {
       <p className="text-sm text-muted">
         {simulation
           ? 'Simulação local: escolha o resultado que deseja testar. Nenhum valor será cobrado.'
-          : 'Você vai iniciar um Pix no checkout de testes da Pagsmile.'}
+          : 'Você vai iniciar um Pix no sandbox. A Pagsmile informa eventuais taxas e o total a pagar no checkout.'}
       </p>
       {simulation && (
         <label className="grid gap-1 text-sm font-semibold">
@@ -133,7 +136,8 @@ export function CheckoutForm({ userId, product, onUnauthorized }: Props) {
       )}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
         <p className="grid text-sm text-muted">
-          Total do pedido <strong className="text-base text-ink">{formatBRL(product.priceCents)}</strong>
+          {simulation ? 'Total do pedido' : 'Valor do pedido'}
+          <strong className="text-base text-ink">{formatBRL(product.priceCents)}</strong>
         </p>
         <button className="store-action enabled:cursor-pointer" type="submit">
           {simulation ? 'Simular pagamento Pix' : 'Iniciar pagamento Pix'}

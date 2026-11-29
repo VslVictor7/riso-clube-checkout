@@ -2,13 +2,24 @@
 
 Loja de zines independentes com checkout Pix no sandbox da Pagsmile e um simulador local para demonstração sem credenciais.
 
-## Execução local
+O projeto demonstra o fluxo completo de compra: escolher um zine, entrar na conta, criar um pedido Pix e acompanhar seu status e histórico.
 
-1. Copie `.env.example` para `.env` e defina `POSTGRES_PASSWORD` para o banco local. `POSTGRES_DB` e `POSTGRES_USER` podem usar os valores do exemplo.
+## Demo local sem credenciais da Pagsmile
+
+1. Copie `.env.example` para `.env`. Defina `POSTGRES_PASSWORD`, `DEMO_EMAIL` e `DEMO_PASSWORD` (12 a 128 bytes) e mantenha `PAYMENT_GATEWAY=local`. `POSTGRES_DB` e `POSTGRES_USER` podem usar os valores do exemplo.
 2. Rode `docker compose up --build`.
-3. Abra a [vitrine](http://localhost:8080/) ou o [Swagger UI](http://localhost:8080/docs). O Go serve o Vite compilado e a API pela mesma origem.
+3. Abra a [vitrine](http://localhost:8080/) e entre com a conta de demonstração. Clique em **Comprar**, selecione **Aprovado** e simule o Pix. Use **Nova tentativa** para repetir com **Recusado**.
+4. Abra **Minha conta** e confira o status e o valor registrado de cada pedido. Saia da conta para conferir que o histórico deixa de aparecer.
 
-`GET /health` responde `200` quando o PostgreSQL está acessível e `503` com Problem Details se a conexão falhar. O OpenAPI fica em `/openapi.json`. Em `docker compose logs -f app`, procure o valor de `X-Request-ID` retornado para localizar o registro da chamada.
+O [Swagger UI](http://localhost:8080/docs) documenta a API. O OpenAPI fica em `/openapi.json`.
+
+## Tecnologias e arquitetura
+
+- **Backend:** Go, Huma, PostgreSQL, Goose e sqlc. O domínio define preço e idempotência; os adaptadores cuidam de HTTP, banco e gateway.
+- **Frontend:** React, TypeScript, Vite e Tailwind. O Orval gera o cliente `fetch` e os hooks do TanStack Query a partir do OpenAPI.
+- **Execução:** Docker Compose com a aplicação e o PostgreSQL. O Go serve os arquivos do Vite compilado na mesma origem da API.
+
+`GET /health` responde `200` quando o PostgreSQL está acessível e `503` com Problem Details se a conexão falhar. Em `docker compose logs -f app`, procure o valor de `X-Request-ID` retornado para localizar o registro da chamada.
 
 ## Desenvolvimento da vitrine
 
@@ -27,7 +38,7 @@ Para testar login e checkout pelo Vite, configure `PUBLIC_ORIGIN=http://localhos
 
 Preencha `DEMO_EMAIL` e `DEMO_PASSWORD` no `.env` antes de subir o Compose. A senha deve ter de 12 a 128 bytes. Na inicialização, Goose aplica as migrações e a aplicação cria a conta se o e-mail ainda não existir. Esses valores provisionam a conta inicial; mudar a variável de senha não altera uma conta já cadastrada. Sem as duas variáveis, a aplicação sobe sem criar uma conta.
 
-Na vitrine, use **Entrar** no cabeçalho ou entre ao iniciar uma compra. Depois do login, **Minha conta** mostra a sessão atual e oferece a opção de sair. No Swagger, use `POST /api/auth/session` com `email` e `password`, `GET /api/auth/session` para consultar a conta e `DELETE /api/auth/session` para revogar a sessão. O navegador guarda o cookie `HttpOnly`, e a sessão expira em 12 horas. Abra a aplicação pela origem definida em `PUBLIC_ORIGIN` (por padrão `http://localhost:8080`); no deploy, configure a origem pública HTTPS para ativar o cookie `Secure`.
+Na vitrine, use **Entrar** no cabeçalho ou entre ao iniciar uma compra. Depois do login, **Minha conta** mostra o histórico e oferece a opção de sair. No Swagger, use `POST /api/auth/session` com `email` e `password`, `GET /api/auth/session` para consultar a conta e `DELETE /api/auth/session` para revogar a sessão. O navegador guarda o cookie `HttpOnly`, e a sessão expira em 12 horas. Abra a aplicação pela origem definida em `PUBLIC_ORIGIN` (por padrão `http://localhost:8080`); no deploy, configure a origem pública HTTPS para ativar o cookie `Secure`.
 
 ## Criar um checkout Pix
 
@@ -35,7 +46,7 @@ Na vitrine, clique **Comprar** em um dos zines e entre com a conta de demonstra�
 
 Se o navegador perder a resposta ou a aba for recarregada, volte ao mesmo zine e use **Recuperar tentativa**. A aba guarda a chave e o cenário por conta e zine, para que a solicitação recupere o mesmo pedido. A sessão permanece no cookie `HttpOnly`.
 
-O catálogo usa preços em reais inteiros porque o checkout hospedado do sandbox exibiu um total arredondado para um pedido com centavos. A API mantém os preços em centavos e valida o valor exato. Pedidos existentes conservam o preço registrado na criação.
+No modo Pagsmile, a loja mostra o **valor do pedido**. O checkout hospedado informa eventuais taxas e o total a pagar. O Riso Clube mantém o valor do pedido em centavos e confere esse valor na consulta; pedidos existentes conservam o preço registrado na criação.
 
 No Swagger, faça login e envie `POST /api/payments` com `Idempotency-Key: compra-01`. A API define o preço pelo catálogo e salva o valor em centavos.
 
@@ -46,9 +57,21 @@ Use a mesma chave para repetir a tentativa: `200` devolve o resultado salvo, `20
 
 `PAGSMILE_NOTIFY_URL` é um campo HTTPS exigido pela Pagsmile. No teste avulso de criação e consulta, `https://example.invalid/pagsmile/notify` foi aceito como placeholder; ele não recebe notificações. A aplicação atualiza o status pela consulta explícita. Se a criação perdeu a resposta, a consulta pode recuperar o estado e o `providerId`, mas a Pagsmile não devolve o link de checkout em `/trade/query`.
 
+### O que foi verificado no sandbox
+
+O candidato iniciou o Pix pelo Riso Clube, abriu o checkout hospedado e consultou o mesmo pedido pela aplicação. Nenhum Pix real foi pago.
+
+| Verificação | Resultado observado |
+| --- | --- |
+| Criação (`/trade/create`) | O sandbox devolveu a referência do provedor e o link hospedado. |
+| Consulta (`/trade/query`) | A consulta confirmou a referência, a moeda e o valor do pedido. A aplicação exibiu `pending`. |
+| Total exibido | Em um pedido de R$ 19,00, a seção **Detalhes** informou R$ 0,10 de taxa Pix, totalizando R$ 19,10. A porcentagem exibida naquele teste não é usada no código. |
+
+A liquidação e a entrega de webhooks não foram validadas. Os testes automatizados verificam a transição a partir de uma resposta `SUCCESS` simulada.
+
 ## Histórico de pagamentos
 
-Depois de fazer login no Swagger, use `GET /api/payments` para listar os pagamentos da sua conta, do mais recente ao mais antigo. Uma conta sem pagamentos recebe `200` com `[]`. Use o `id` da criação ou da lista em `GET /api/payments/{id}` para ver os detalhes. Um ID inexistente ou de outra conta retorna `404`; sem sessão válida, ambas as rotas retornam `401`. As consultas leem o PostgreSQL e funcionam no modo `local`.
+Abra **Minha conta** para ver zine, data, valor registrado e status, do pedido mais recente ao mais antigo. A lista é consultada ao abrir e mostra o último status salvo. Pela API, `GET /api/payments` lista os pagamentos da conta autenticada e `GET /api/payments/{id}` consulta um pedido específico; ambas leem o PostgreSQL sem chamar a Pagsmile. Um ID inexistente ou de outra conta retorna `404`; sem sessão válida, ambas retornam `401`.
 
 Use `POST /api/payments/{id}/refresh` (sem corpo) para atualizar um Pix Pagsmile pendente ou sem confirmação. A API consulta `/trade/query` pela referência salva, verifica a identidade e o valor do pedido e persiste o status: `INITIAL` e `PROCESSING` continuam como `pending`, `SUCCESS` vira `approved`, `REFUSED` vira `declined` e `CANCEL` ou `EXPIRED` vira `failed`. Se o gateway falhar, a rota responde `502` e preserva o estado salvo. Pagamentos do simulador e registros legados (`source: sandbox`) continuam disponíveis no histórico.
 
@@ -62,4 +85,5 @@ Para executar também o teste de concorrência, persistência e acesso por conta
 
 ## Uso de IA
 
-O OpenCode auxiliou no planejamento, na implementação do backend, na documentação OpenAPI e nos testes locais. Também auxiliou na criação da vitrine, das capas vetoriais, do fluxo de compra no navegador e na configuração do Orval e do build Docker. O candidato definiu as escolhas de arquitetura, revisou as etapas anteriores e executou o teste avulso da Pagsmile no sandbox. Ele confirmou a criação e consulta do checkout pelo Riso Clube, que retornou `pending`; a liquidação do Pix e a entrega de webhooks ainda não foram verificadas.
+- **OpenCode:** apoiou o planejamento, a implementação da API e da integração Pix, a criação da vitrine e das capas, o fluxo de compra e histórico, a configuração de Orval e Docker e a escrita dos testes. A finalidade foi acelerar a implementação e verificar cenários de erro, segurança e idempotência.
+- **Revisão do candidato:** definiu as escolhas de arquitetura, revisou os diffs por etapa e testou pessoalmente a Pagsmile, primeiro em um script avulso e depois na aplicação. Conferiu a consulta de um pedido `pending` e identificou a taxa Pix ao abrir **Detalhes** no checkout hospedado.

@@ -1,14 +1,6 @@
-import type { Payment, PaymentStatus } from '../../shared/api/generated'
+import type { Payment } from '../../shared/api/generated'
 import { formatBRL } from '../../shared/format-brl'
-
-const statusLabel: Record<PaymentStatus, string> = {
-  processing: 'Pedido em processamento',
-  unconfirmed: 'Pagamento sem confirmação',
-  pending: 'Aguardando pagamento',
-  approved: 'Pagamento aprovado',
-  declined: 'Pagamento recusado',
-  failed: 'Pagamento não concluído',
-}
+import { paymentStatusLabel } from './payment-status'
 
 export function PaymentResult({ payment }: { payment: Payment }) {
   const sandbox = payment.source === 'pagsmile'
@@ -17,7 +9,7 @@ export function PaymentResult({ payment }: { payment: Payment }) {
     <section className="grid gap-4" aria-label="Resultado do pagamento">
       <div role="status">
         <p className="eyebrow">{sandbox ? 'Pagsmile · Sandbox' : 'Simulação local'}</p>
-        <h4 className="mt-1 font-display text-2xl">{statusLabel[payment.status]}</h4>
+        <h4 className="mt-1 font-display text-2xl">{paymentStatusLabel[payment.status]}</h4>
         <p className="mt-1 text-sm text-muted">
           {sandbox && payment.status === 'pending' && payment.checkoutUrl
             ? 'Abra o checkout e, ao voltar, atualize o status do pedido.'
@@ -26,7 +18,7 @@ export function PaymentResult({ payment }: { payment: Payment }) {
       </div>
       <dl className="grid gap-2 text-sm">
         <div className="flex justify-between gap-3">
-          <dt className="text-muted">Total do pedido</dt>
+          <dt className="text-muted">{sandbox ? 'Valor do pedido' : 'Total do pedido'}</dt>
           <dd className="font-bold">{formatBRL(payment.amountCents)}</dd>
         </div>
         <div className="flex flex-wrap justify-between gap-x-3">
