@@ -9,6 +9,37 @@ ok(address.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(
 const { origin } = address
 const product = 'Ruído de Papel'
 
+test('mantém a marca e a navegação sem sobreposição na vitrine e em Meus pedidos', { timeout: 30_000 }, async (t) => {
+  const browser = await chromium.launch({ timeout: 10_000 })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ baseURL: origin })
+  page.setDefaultTimeout(8_000)
+  await page.route('**/*', (route) =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+  )
+
+  for (const path of ['/', '/pedidos']) {
+    equal((await page.goto(path))?.status(), 200)
+    const header = page.getByRole('banner')
+    const brand = header.getByRole('link', { name: 'Riso Clube', exact: true })
+    const nav = header.getByRole('navigation', { name: 'Principal' })
+
+    for (const width of [320, 390, 416, 430, 640, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      const [brandBox, navBox] = await Promise.all([brand.boundingBox(), nav.boundingBox()])
+      ok(brandBox && navBox, `${path} a ${width}px: marca e menu devem estar visíveis`)
+      if (width < 640) {
+        ok(brandBox.y + brandBox.height <= navBox.y, `${path} a ${width}px: o menu deve ficar abaixo da marca`)
+      } else {
+        ok(brandBox.x + brandBox.width <= navBox.x && navBox.y < brandBox.y + brandBox.height,
+          `${path} a ${width}px: marca e menu devem caber na mesma linha`)
+      }
+      await nav.getByRole('link', { name: 'Sobre', exact: true }).waitFor({ state: 'visible' })
+      equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    }
+  }
+})
+
 test('entra, simula um Pix, consulta o histórico e encerra a sessão', { timeout: 60_000 }, async (t) => {
   const { DEMO_EMAIL, DEMO_PASSWORD } = process.env
   ok(DEMO_EMAIL && DEMO_PASSWORD, 'Defina DEMO_EMAIL e DEMO_PASSWORD da instância de teste.')

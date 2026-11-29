@@ -106,7 +106,7 @@ services:
       PAGSMILE_SECURITY_KEY: ${PAGSMILE_SECURITY_KEY:-}
       PAGSMILE_NOTIFY_URL: ${PAGSMILE_NOTIFY_URL:-}
     ports:
-      - "127.0.0.1:8080:8080"
+      - "8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -167,7 +167,7 @@ services:
       PAGSMILE_SECURITY_KEY: ${PAGSMILE_SECURITY_KEY:-}
       PAGSMILE_NOTIFY_URL: ${PAGSMILE_NOTIFY_URL:-}
     ports:
-      - "127.0.0.1:8080:8080"
+      - "8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
