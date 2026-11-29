@@ -13,6 +13,7 @@ Siga também as [instruções do repositório](../AGENTS.md). A vitrine usa Reac
 - O OpenAPI do backend é a fonte do contrato. Execute `npm run generate:api` com a API local atualizada quando ele mudar. Mantenha um único `src/shared/api/generated.ts` versionado, com tipos, funções `fetch`, hooks e query keys do TanStack Query. Não edite esse arquivo à mão nem adicione Axios ou um cliente HTTP paralelo.
 - Use caminhos relativos para a API. Em desenvolvimento, o Vite encaminha `/api` para o Go; para login e checkout, `PUBLIC_ORIGIN` deve corresponder ao endereço aberto no navegador. No Docker, o Go serve a API e o Vite compilado na mesma origem; Node entra apenas no build, em Alpine.
 - Use o cookie `HttpOnly` da API para a sessão. Não armazene senha ou token no navegador. Ofereça **Meus pedidos** no cabeçalho, com login e logout na página `/pedidos`. Se a sessão expirar no checkout, permita entrar novamente e recuperar a tentativa.
+- Ao receber `429`, informe que o usuário deve aguardar e respeite o `Retry-After` quando fornecido. Não reenvie operações de pagamento automaticamente; se o usuário repetir a mesma criação de Pix, reutilize a chave de idempotência.
 
 ## Catálogo e checkout
 

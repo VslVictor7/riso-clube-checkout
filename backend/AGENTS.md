@@ -37,6 +37,12 @@ Use esta divisão ao organizar o backend. Mude os caminhos existentes apenas na 
 ## Segurança e verificação
 
 - Identifique a conta pela sessão, filtre o acesso a pagamentos pelo dono no SQL e preserve o contrato de erros RFC 9457 no OpenAPI. Use `X-Request-ID` para correlacionar logs de HTTP, banco e gateway sem gravar credenciais, corpos nem parâmetros SQL.
-- Registre os endpoints da aplicação no grupo `/api/v1`, que aplica a cota geral por IP. Preserve `/health`, `/docs` e `/openapi.json` fora desse grupo.
 - Preserve contratos HTTP, dados e migrações já aplicadas em reorganizações. Ao mudar os caminhos de SQL ou migrações, ajuste `sqlc.yaml`, a inclusão de arquivos no binário e os testes correspondentes. Regenere as consultas com `sqlc generate` (sqlc `1.31.1`); edite a fonte SQL, não o código gerado.
 - Mantenha os testes sob `backend/tests/`, espelhando os pacotes testados. Rode `go test ./...` e `go vet ./...` a partir de `backend/` ao mudar código Go. Ao mexer na persistência de pagamentos, execute também o teste com PostgreSQL local conforme o `README.md`.
+
+## Rate limiting
+
+- Registre os endpoints da aplicação no grupo `/api/v1`. A cota geral é compartilhada por IP entre todos os endpoints do grupo: rajada de 30 requisições e reposição de 2 por segundo. A vitrine, os arquivos estáticos, `/health`, `/docs` e `/openapi.json` ficam fora da cota.
+- Mantenha as cotas adicionais por IP e operação: login, 5 requisições com reposição de 1 a cada 10 segundos; criação de Pix, 4 com reposição de 1 a cada 10 segundos; atualização de status, 5 com reposição de 1 a cada 5 segundos, somando todos os pedidos do mesmo IP.
+- Use `clientIP`, a mesma função dos logs. Aceite `CF-Connecting-IP` apenas quando o IP da conexão for o `TRUSTED_PROXY_IP` configurado; em acesso direto, use o endereço da conexão.
+- Preserve o limite em memória por instância, com capacidade máxima e expiração de entradas inativas. Ao exceder uma cota, retorne `429` em Problem Details com `Retry-After` em segundos antes de executar a operação. Documente esse contrato no OpenAPI.

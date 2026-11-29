@@ -12,6 +12,7 @@ O objetivo é demonstrar um fluxo de compra completo, da escolha do zine à cons
 - [Documentação da API hospedada](#documentação-da-api-hospedada)
 - [Capturas de tela](#capturas-de-tela)
 - [Execução local com Docker](#execução-local-com-docker)
+- [Deploy](#deploy)
 - [Variáveis de ambiente](#variáveis-de-ambiente)
 - [Tecnologias e arquitetura](#tecnologias-e-arquitetura)
 - [Desenvolvimento da vitrine](#desenvolvimento-da-vitrine)
@@ -197,6 +198,12 @@ Na execução local, a documentação da API fica em [Swagger UI](http://localho
 
 As duas opções usam a porta `8080`; suba uma por vez. Para parar, rode `docker compose down` ou, se usou o arquivo com nome alternativo, `docker compose -f compose.image.yaml down`. Os dados do PostgreSQL ficam em `./postgres_data` e sobrevivem ao encerramento dos containers.
 
+## Deploy
+
+O Riso Clube está hospedado no meu **homelab pessoal**, que mantenho como hobby para aprender e experimentar com infraestrutura. A aplicação e o PostgreSQL rodam com Docker Compose. O [GitHub Actions](.github/workflows/docker-publish.yaml) executa os testes e publica a imagem no GitHub Container Registry (GHCR).
+
+O Cloudflare Tunnel disponibiliza a vitrine e a API em HTTPS no mesmo domínio. A instância hospedada usa o sandbox da Pagsmile; os cenários **Aprovado** e **Recusado** podem ser experimentados no simulador local. As credenciais do gateway e o token do túnel ficam na configuração privada do servidor.
+
 ## Variáveis de ambiente
 
 | Variável | Uso |
@@ -214,7 +221,7 @@ Mantenha as senhas e chaves no `.env` local ou na configuração privada do depl
 
 ## Tecnologias e arquitetura
 
-- **Backend:** Go, Huma, PostgreSQL, Goose e sqlc. O domínio define preço e idempotência; os adaptadores cuidam de HTTP, banco e gateway.
+- **Backend:** Go (Golang), Huma, PostgreSQL, Goose e sqlc. O domínio define preço e idempotência; os adaptadores cuidam de HTTP, banco e gateway.
 - **Frontend:** React, TypeScript, Vite e Tailwind. O Orval gera o cliente `fetch` e os hooks do TanStack Query a partir do OpenAPI.
 - **Execução:** Docker Compose com a aplicação e o PostgreSQL. O Go serve os arquivos do Vite compilado na mesma origem da API.
 
