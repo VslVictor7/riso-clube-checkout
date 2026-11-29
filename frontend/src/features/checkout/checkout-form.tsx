@@ -1,12 +1,15 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { SubmitEvent } from 'react'
-import { createPayment, useGetCheckoutConfig, useRefreshPayment } from '../../shared/api/generated'
-import type { CreatePaymentInputBody, CreatePaymentMutationError, createPaymentResponseSuccess, Payment, Product } from '../../shared/api/generated'
+import { createPayment, useGetCheckoutConfig, useGetPayment } from '../../shared/api/generated'
+import type { CreatePaymentInputBody, CreatePaymentMutationError, createPaymentResponseSuccess, Product } from '../../shared/api/generated'
 import { formatBRL } from '../../shared/format-brl'
 import { readAttempt, saveAttempt, scenarioLabels } from './attempt'
 import type { Attempt } from './attempt'
+import { PaymentActions } from './payment-actions'
+import { paymentDetailKey } from './payment-queries'
 import { PaymentResult } from './payment-result'
+import { canResumePayment } from './payment-status'
 
 type Props = {
   userId: number
@@ -17,7 +20,6 @@ type Props = {
 export function CheckoutForm({ userId, product, onUnauthorized }: Props) {
   const storageKey = `riso:checkout:${userId}:${product.id}`
   const [attempt, setAttempt] = useState(() => readAttempt(storageKey))
-  const [payment, setPayment] = useState<Payment>()
   const config = useGetCheckoutConfig({ query: { select: (response) => response.data, retry: false } })
   const simulation = config.data?.mode === 'local'
 
@@ -27,19 +29,23 @@ export function CheckoutForm({ userId, product, onUnauthorized }: Props) {
       { productId: product.id as CreatePaymentInputBody['productId'], scenario },
       { headers: { 'Idempotency-Key': key } },
     ),
-    onSuccess: ({ data }) => setPayment(data),
     onError: (error) => { if (error.status === 401) onUnauthorized() },
   })
-  const refresh = useRefreshPayment({
-    mutation: {
-      onSuccess: ({ data }) => setPayment(data),
-      onError: (error) => { if (error.status === 401) onUnauthorized() },
+  const created = creation.data
+  const paymentId = created?.data.id ?? ''
+  const detail = useGetPayment(paymentId, {
+    query: {
+      queryKey: paymentDetailKey(userId, paymentId),
+      enabled: !!created,
+      initialData: created && { ...created, status: 200 },
+      select: (response) => response.data,
+      gcTime: 0,
+      retry: false,
     },
   })
-  const busy = creation.isPending || refresh.isPending
+  const payment = detail.data ?? created?.data
+  const busy = creation.isPending
   const unresolved = payment?.status === 'processing' || payment?.status === 'unconfirmed'
-  const canRefresh = payment?.source === 'pagsmile' && (unresolved || payment.status === 'pending')
-  const checkoutUrl = payment?.source === 'pagsmile' && payment.status === 'pending' ? payment.checkoutUrl : undefined
 
   function start(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -55,9 +61,7 @@ export function CheckoutForm({ userId, product, onUnauthorized }: Props) {
   function resetAttempt() {
     saveAttempt(storageKey)
     setAttempt(undefined)
-    setPayment(undefined)
     creation.reset()
-    refresh.reset()
   }
 
   if (attempt) {
@@ -71,30 +75,12 @@ export function CheckoutForm({ userId, product, onUnauthorized }: Props) {
         {creation.isError && (
           <p role="alert" className="text-sm text-accent">{creation.error.info?.detail ?? 'Não foi possível confirmar a resposta. Recupere a mesma tentativa.'}</p>
         )}
-        {refresh.isError && (
-          <p role="alert" className="text-sm text-accent">{refresh.error.info?.detail ?? 'Não foi possível atualizar o status. Tente novamente.'}</p>
-        )}
-        {checkoutUrl && (
-          <p className="text-sm text-muted">A Pagsmile informa eventuais taxas e o total a pagar no checkout.</p>
-        )}
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-          {checkoutUrl && (
-            <a className="store-action" href={checkoutUrl} target="_blank" rel="noopener noreferrer">
-              Abrir checkout Pix <span aria-hidden="true">↗</span><span className="sr-only">(abre em nova aba)</span>
-            </a>
-          )}
-          {!payment || (unresolved && !canRefresh) ? (
+          {canResumePayment(payment) ? (
+            <PaymentActions payment={payment} userId={userId} onUnauthorized={onUnauthorized} />
+          ) : !payment || unresolved ? (
             <button className="store-action enabled:cursor-pointer" type="button" disabled={busy} onClick={() => creation.mutate(attempt)}>
               {creation.isPending ? 'Aguarde…' : 'Recuperar tentativa'}
-            </button>
-          ) : canRefresh ? (
-            <button
-              className={`${checkoutUrl ? 'min-h-11 rounded-[.15rem] border border-line px-3 text-sm font-semibold hover:border-ink disabled:opacity-70' : 'store-action'} enabled:cursor-pointer`}
-              type="button"
-              disabled={busy}
-              onClick={() => refresh.mutate({ id: payment.id })}
-            >
-              {refresh.isPending ? 'Atualizando…' : 'Atualizar status'}
             </button>
           ) : (
             <button className="store-action enabled:cursor-pointer" type="button" disabled={busy} onClick={resetAttempt}>Nova tentativa</button>

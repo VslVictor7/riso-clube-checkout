@@ -1,14 +1,16 @@
-import { getListPaymentsQueryKey, useListPayments } from '../../shared/api/generated'
+import { useListPayments } from '../../shared/api/generated'
 import { formatBRL } from '../../shared/format-brl'
 import { useCatalog } from '../catalog/use-catalog'
-import { paymentStatusLabel } from './payment-status'
+import { PaymentActions } from './payment-actions'
+import { paymentHistoryKey } from './payment-queries'
+import { canResumePayment, paymentStatusLabel } from './payment-status'
 
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
 export function PaymentHistory({ userId, onUnauthorized }: { userId: number; onUnauthorized: () => void }) {
   const payments = useListPayments({
     query: {
-      queryKey: [...getListPaymentsQueryKey(), userId],
+      queryKey: paymentHistoryKey(userId),
       select: (response) => response.data,
       gcTime: 0,
       retry: false,
@@ -48,12 +50,17 @@ export function PaymentHistory({ userId, onUnauthorized }: { userId: number; onU
                 </p>
                 <p className="text-sm font-semibold whitespace-nowrap">{formatBRL(payment.amountCents)}</p>
               </div>
-              <p className="text-sm">{paymentStatusLabel[payment.status]}</p>
+              <p className="text-sm" role="status">{paymentStatusLabel[payment.status]}</p>
               <p className="text-xs text-muted">
                 <time dateTime={payment.createdAt}>{date.format(new Date(payment.createdAt))}</time>
                 {' · '}
                 {payment.source === 'pagsmile' ? 'Pagsmile (valor do pedido)' : 'Simulação'}
               </p>
+              {canResumePayment(payment) && (
+                <div className="mt-2">
+                  <PaymentActions payment={payment} userId={userId} onUnauthorized={onUnauthorized} />
+                </div>
+              )}
             </li>
           ))}
         </ul>

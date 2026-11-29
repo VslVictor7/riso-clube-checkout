@@ -8,11 +8,63 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  publish:
+  verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19-alpine3.24
+        env:
+          POSTGRES_DB: riso_ci
+          POSTGRES_USER: riso_ci
+          POSTGRES_PASSWORD: riso-ci-test-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U riso_ci -d riso_ci"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Test backend with PostgreSQL
+        working-directory: backend
+        env:
+          TEST_POSTGRES_DSN: postgres://riso_ci:riso-ci-test-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/riso_ci?sslmode=disable
+        run: go test -count=1 ./...
+
+      - name: Vet backend
+        working-directory: backend
+        run: go vet ./...
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Verify frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run lint
+          npm run build
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout repository

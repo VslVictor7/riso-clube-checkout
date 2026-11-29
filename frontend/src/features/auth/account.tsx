@@ -1,13 +1,22 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { useLogout } from '../../shared/api/generated'
+import { getGetSessionQueryKey, useLogout } from '../../shared/api/generated'
 import { PaymentHistory } from '../checkout/payment-history'
 import { SessionPanel, useSession } from './session-panel'
 
 export function Account() {
+  const queryClient = useQueryClient()
   const dialog = useRef<HTMLDialogElement>(null)
   const [isOpen, setIsOpen] = useState(false)
   const session = useSession()
-  const logout = useLogout({ mutation: { onSuccess: () => session.refetch() } })
+  const logout = useLogout({
+    mutation: {
+      onSuccess: () => {
+        dialog.current?.close()
+        return queryClient.resetQueries({ queryKey: getGetSessionQueryKey(), exact: true })
+      },
+    },
+  })
   const user = session.isSuccess ? session.data : undefined
 
   return (
@@ -36,8 +45,8 @@ export function Account() {
               <>
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                   <p className="min-w-0 text-sm wrap-break-word">{user.email}</p>
-                  <button className="min-h-10 text-sm font-semibold underline underline-offset-4 enabled:cursor-pointer" type="button" disabled={logout.isPending} onClick={() => logout.mutate()}>
-                    {logout.isPending ? 'Saindo…' : 'Sair'}
+                  <button className="min-h-10 rounded-[.15rem] border border-line px-3 text-sm font-semibold text-accent enabled:cursor-pointer enabled:hover:border-accent disabled:opacity-70" type="button" disabled={logout.isPending} onClick={() => logout.mutate()}>
+                    {logout.isPending ? 'Saindo…' : 'Sair da conta'}
                   </button>
                 </div>
                 {logout.isError && <p role="alert" className="text-sm text-accent">Não foi possível sair. Tente novamente.</p>}
