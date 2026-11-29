@@ -25,4 +25,5 @@ Siga também as [instruções do repositório](../AGENTS.md). A vitrine usa Reac
 
 - Use utilitários do Tailwind e mantenha a paleta, a tipografia e os estilos compartilhados em `src/app/styles.css`. Preserve a identidade editorial com cores sólidas, sem gradientes, shadcn ou outros kits de componentes.
 - Confira celular e desktop, navegação por teclado e foco de diálogos. Use campos com rótulos e ofereça feedback em carregamento, erro, ausência de dados e resultado. No checkout, mantenha valor, status e ações no mesmo painel, sem repetir dados da conta.
+- Escreva os testes do frontend em TypeScript (`.test.ts`), usando o `node:test`. Use JavaScript apenas quando a ferramenta ou o ambiente de execução exigir e documente o motivo da exceção.
 - Rode `npm test`, `npm run lint` e `npm run build` em `frontend/`. Teste compras com dados fictícios no modo `local` e simule respostas da Pagsmile quando necessário. Chamadas reais ao sandbox ou abertura de links hospedados durante o desenvolvimento exigem autorização explícita do candidato.

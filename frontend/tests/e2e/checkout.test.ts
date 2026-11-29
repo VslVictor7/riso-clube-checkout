@@ -1,0 +1,165 @@
+import { deepEqual, equal, ok } from 'node:assert/strict'
+import { test } from 'node:test'
+import { chromium } from 'playwright'
+import type { Payment } from '../../src/shared/api/generated'
+
+const address = new URL(process.env.E2E_BASE_URL ?? 'http://localhost:8080')
+ok(address.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(address.hostname),
+  'Use uma instância de teste em loopback.')
+const { origin } = address
+const product = 'Ruído de Papel'
+
+test('entra, simula um Pix, consulta o histórico e encerra a sessão', { timeout: 60_000 }, async (t) => {
+  const { DEMO_EMAIL, DEMO_PASSWORD } = process.env
+  ok(DEMO_EMAIL && DEMO_PASSWORD, 'Defina DEMO_EMAIL e DEMO_PASSWORD da instância de teste.')
+  const config = await fetch(`${origin}/api/payments/config`, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(5_000),
+  })
+  equal(config.status, 200)
+  equal((await config.json()).mode, 'local', 'Use PAYMENT_GATEWAY=local para executar o teste.')
+
+  const browser = await chromium.launch({ timeout: 10_000 })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ baseURL: origin })
+  page.setDefaultTimeout(8_000)
+  await page.route('**/*', (route) =>
+    new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+  )
+
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click()
+  const login = page.getByRole('dialog', { name: 'Entrar no Riso Clube' })
+  await login.getByLabel('E-mail').fill(DEMO_EMAIL)
+  await login.getByLabel('Senha').fill(DEMO_PASSWORD)
+  await login.getByRole('button', { name: 'Entrar', exact: true }).click()
+
+  const account = page.getByRole('dialog', { name: 'Minha conta' })
+  await account.getByRole('button', { name: 'Sair da conta' }).waitFor()
+  await account.getByRole('button', { name: 'Fechar' }).click()
+
+  await page.getByRole('button', { name: `Comprar ${product}`, exact: true }).click()
+  const checkout = page.getByRole('dialog', { name: 'Checkout Pix' })
+  await checkout.getByLabel('Cenário da simulação').selectOption('approved')
+  const [created] = await Promise.all([
+    page.waitForResponse((response) => response.url() === `${origin}/api/payments` && response.request().method() === 'POST'),
+    checkout.getByRole('button', { name: 'Simular pagamento Pix' }).click(),
+  ])
+  equal(created.status(), 201)
+  const payment: Payment = await created.json()
+  ok(payment.id)
+  equal(payment.status, 'approved')
+  equal(payment.source, 'local')
+  await checkout.getByRole('heading', { name: 'Pagamento aprovado', exact: true }).waitFor()
+
+  await page.reload()
+  const [listed] = await Promise.all([
+    page.waitForResponse((response) => response.url() === `${origin}/api/payments` && response.request().method() === 'GET'),
+    page.getByRole('button', { name: 'Minha conta', exact: true }).click(),
+  ])
+  equal(listed.status(), 200)
+  const history: Payment[] = await listed.json()
+  ok(history.some((row) => row.id === payment.id && row.status === payment.status), 'O pedido deve persistir após recarregar a página.')
+  const row = account.getByRole('region', { name: 'Histórico de pagamentos' })
+    .getByRole('listitem').filter({ hasText: product }).first()
+  await row.getByText('Pagamento aprovado', { exact: true }).waitFor()
+
+  const [logout] = await Promise.all([
+    page.waitForResponse((response) => response.url() === `${origin}/api/auth/session` && response.request().method() === 'DELETE'),
+    account.getByRole('button', { name: 'Sair da conta' }).click(),
+  ])
+  equal(logout.status(), 204)
+  await page.getByRole('button', { name: 'Entrar', exact: true }).waitFor()
+  equal((await page.request.get('/api/payments')).status(), 401)
+})
+
+test('retoma um Pix Pagsmile pelo histórico após fechar a aba', { timeout: 60_000 }, async (t) => {
+  const checkoutUrl = 'https://checkout.example.invalid/pix-teste'
+  const pending: Payment = {
+    id: 'PIXTEST',
+    productId: 'ruido-de-papel',
+    amountCents: 4000,
+    createdAt: '2026-11-29T12:00:00Z',
+    source: 'pagsmile',
+    status: 'pending',
+    checkoutUrl,
+  }
+  const paymentPath = `/api/payments/${pending.id}`
+  const failure = 'Não foi possível consultar o pagamento.'
+  let saved: Payment | undefined
+  let creations = 0
+  let refreshes = 0
+
+  const browser = await chromium.launch({ timeout: 10_000 })
+  t.after(() => browser.close())
+  const context = await browser.newContext({ baseURL: origin })
+  context.setDefaultTimeout(8_000)
+  await context.route('**/*', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.origin !== origin) return route.abort()
+
+    switch (`${request.method()} ${url.pathname}`) {
+      case 'GET /api/auth/session':
+        return route.fulfill({ json: { id: 1, email: 'pagsmile-test@example.invalid' } })
+      case 'GET /api/payments/config':
+        return route.fulfill({ json: { mode: 'pagsmile' } })
+      case 'POST /api/payments':
+        creations++
+        saved = pending
+        return route.fulfill({ status: 201, json: saved })
+      case 'GET /api/payments':
+        return route.fulfill({ json: saved ? [saved] : [] })
+      case `GET ${paymentPath}`:
+        return saved ? route.fulfill({ json: saved }) : route.fulfill({ status: 404 })
+      case `POST ${paymentPath}/refresh`:
+        refreshes++
+        if (refreshes === 1) {
+          return route.fulfill({ status: 502, contentType: 'application/problem+json', json: { detail: failure } })
+        }
+        saved = { ...pending, status: 'approved' }
+        return route.fulfill({ json: saved })
+    }
+    if (url.pathname.startsWith('/api/') && url.pathname !== '/api/products') return route.abort()
+    return route.continue()
+  })
+
+  const first = await context.newPage()
+  await first.goto('/')
+  await first.getByRole('button', { name: `Comprar ${product}`, exact: true }).click()
+  const checkout = first.getByRole('dialog', { name: 'Checkout Pix' })
+  const [created] = await Promise.all([
+    first.waitForResponse((response) => response.url() === `${origin}/api/payments` && response.request().method() === 'POST'),
+    checkout.getByRole('button', { name: 'Iniciar pagamento Pix' }).click(),
+  ])
+  equal(created.status(), 201)
+  deepEqual(created.request().postDataJSON(), { productId: pending.productId })
+  await checkout.getByRole('heading', { name: 'Aguardando pagamento', exact: true }).waitFor()
+  await first.close()
+
+  const resumed = await context.newPage()
+  await resumed.goto('/')
+  equal(await resumed.evaluate(() => sessionStorage.length), 0)
+  await resumed.getByRole('button', { name: 'Minha conta', exact: true }).click()
+  const history = resumed.getByRole('region', { name: 'Histórico de pagamentos' })
+  const row = history.getByRole('listitem').filter({ hasText: product })
+  const status = row.getByText('Aguardando pagamento', { exact: true })
+  const link = row.getByRole('link', { name: /Abrir checkout Pix/ })
+  const refresh = row.getByRole('button', { name: 'Atualizar status', exact: true })
+
+  await status.waitFor()
+  equal(await link.getAttribute('href'), checkoutUrl)
+  equal(refreshes, 0, 'Abrir o histórico não deve consultar o gateway.')
+
+  await refresh.click()
+  await row.getByRole('alert').filter({ hasText: failure }).waitFor()
+  await status.waitFor()
+  equal(await link.getAttribute('href'), checkoutUrl)
+
+  await refresh.click()
+  await row.getByText('Pagamento aprovado', { exact: true }).waitFor()
+  await link.waitFor({ state: 'hidden' })
+  await refresh.waitFor({ state: 'hidden' })
+  equal(refreshes, 2)
+  equal(creations, 1, 'Retomar o pedido não deve criar outro Pix.')
+})

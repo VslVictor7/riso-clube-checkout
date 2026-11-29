@@ -59,6 +59,31 @@ jobs:
           npm run lint
           npm run build
 
+      - name: Test storefront in Chromium
+        working-directory: frontend
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: ${{ job.services.postgres.ports['5432'] }}
+          PGDATABASE: riso_ci
+          PGUSER: riso_ci
+          PGPASSWORD: riso-ci-test-only
+          PGSSLMODE: disable
+          HTTP_ADDR: 127.0.0.1:8080
+          PUBLIC_ORIGIN: http://127.0.0.1:8080
+          E2E_BASE_URL: http://127.0.0.1:8080
+          FRONTEND_DIR: dist
+          PAYMENT_GATEWAY: local
+          DEMO_EMAIL: checkout@example.invalid
+          DEMO_PASSWORD: riso-browser-test-only
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          go -C ../backend build -o "$RUNNER_TEMP/riso-clube" ./cmd/api
+          "$RUNNER_TEMP/riso-clube" > "$RUNNER_TEMP/riso-clube.log" 2>&1 &
+          app_pid=$!
+          trap 'status=$?; kill "$app_pid" 2>/dev/null || true; if [ "$status" -ne 0 ]; then cat "$RUNNER_TEMP/riso-clube.log"; fi' EXIT
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 --retry-max-time 30 --max-time 3 "$E2E_BASE_URL/health"
+          npm run test:e2e
+
   publish:
     needs: verify
     runs-on: ubuntu-latest

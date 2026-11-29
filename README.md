@@ -2,9 +2,38 @@
 
 Loja de zines independentes com checkout Pix no sandbox da Pagsmile e um simulador local para demonstração sem credenciais.
 
-**Aplicação hospedada:** [riso-clube.santoslabs.org](https://riso-clube.santoslabs.org)
+- **Aplicação hospedada:** [riso-clube.santoslabs.org](https://riso-clube.santoslabs.org)
+- **Documentação da API:** [Swagger UI](https://riso-clube.santoslabs.org/docs) · [OpenAPI (JSON)](https://riso-clube.santoslabs.org/openapi.json)
 
 O objetivo é demonstrar um fluxo de compra completo, da escolha do zine à consulta de um pedido Pix persistido, em um ambiente de testes sem movimentar dinheiro real.
+
+## Sumário
+
+- [Roteiro de avaliação](#roteiro-de-avaliação)
+- [Execução local com Docker](#execução-local-com-docker)
+- [Variáveis de ambiente](#variáveis-de-ambiente)
+- [Tecnologias e arquitetura](#tecnologias-e-arquitetura)
+- [Desenvolvimento da vitrine](#desenvolvimento-da-vitrine)
+- [Conta de demonstração](#conta-de-demonstração)
+- [Checkout Pix e integração com a Pagsmile](#checkout-pix-e-integração-com-a-pagsmile)
+  - [O que foi verificado no sandbox](#o-que-foi-verificado-no-sandbox)
+- [Histórico de pagamentos](#histórico-de-pagamentos)
+- [Verificação](#verificação)
+- [Uso de IA](#uso-de-ia)
+
+## Roteiro de avaliação
+
+**Aplicação hospedada · sandbox Pagsmile**
+
+1. Abra a [vitrine hospedada](https://riso-clube.santoslabs.org) e entre com a conta de avaliação enviada por e-mail.
+2. Escolha um zine, clique em **Comprar** e depois em **Iniciar pagamento Pix**. Use **Abrir checkout Pix** para ver o pedido e a taxa nos **Detalhes** da Pagsmile. Não pague o Pix.
+3. Volte à loja, feche o diálogo de checkout e abra **Minha conta**. Use **Atualizar status** no mesmo pedido. Enquanto o Pix estiver pendente, a loja mostra **Aguardando pagamento** e permite reabrir o checkout salvo.
+
+**Docker · simulador local**
+
+1. [Suba a loja com Docker](#execução-local-com-docker), abra a [vitrine local](http://localhost:8080/) e entre com o e-mail e a senha definidos no `.env`.
+2. Clique em **Comprar**, selecione **Aprovado** e simule o Pix. Use **Nova tentativa** para repetir com **Recusado**.
+3. Abra **Minha conta** e confira o zine, o valor e o status de cada pedido. Clique em **Sair da conta** para voltar ao estado **Entrar**.
 
 ## Execução local com Docker
 
@@ -136,13 +165,7 @@ services:
 
 </details>
 
-### Roteiro de avaliação
-
-1. Abra a [vitrine](http://localhost:8080/) e entre com o e-mail e a senha que você definiu no `.env`.
-2. Clique em **Comprar**, selecione **Aprovado** e simule o Pix. Use **Nova tentativa** para repetir com **Recusado**.
-3. Abra **Minha conta** e confira o zine, o valor e o status de cada pedido. Clique em **Sair da conta**: o cabeçalho volta a mostrar **Entrar** e o histórico só reaparece após novo login.
-
-O [Swagger UI](http://localhost:8080/docs) documenta a API. O OpenAPI fica em `/openapi.json`.
+Na execução local, a documentação da API fica em [Swagger UI](http://localhost:8080/docs) e [OpenAPI (JSON)](http://localhost:8080/openapi.json).
 
 As duas opções usam a porta `8080`; suba uma por vez. Para parar, rode `docker compose down` ou, se usou o arquivo com nome alternativo, `docker compose -f compose.image.yaml down`. Os dados do PostgreSQL ficam em `./postgres_data` e sobrevivem ao encerramento dos containers.
 
@@ -217,11 +240,13 @@ O candidato iniciou o Pix pelo Riso Clube, abriu o checkout hospedado e consulto
 
 | Verificação | Resultado observado |
 | --- | --- |
-| Criação (`/trade/create`) | O sandbox devolveu a referência do provedor e o link hospedado. |
-| Consulta (`/trade/query`) | A consulta confirmou a referência, a moeda e o valor do pedido. A aplicação exibiu `pending`. |
-| Total exibido | Em um pedido de R$ 19,00, a seção **Detalhes** informou R$ 0,10 de taxa Pix, totalizando R$ 19,10. A porcentagem exibida naquele teste não é usada no código. |
+| Criação (`POST /trade/create`) | O sandbox devolveu a referência do provedor e o link do checkout hospedado. |
+| Consulta (`POST /trade/query`) | A consulta do mesmo pedido confirmou a referência, a moeda `BRL` e o valor registrado. A aplicação manteve o status `pending` (**Aguardando pagamento**). |
+| Taxa no checkout | Em um pedido de **R$ 40,00**, a seção **Detalhes** exibiu **Pix (0,5%)**, equivalente a **R$ 0,20** de taxa e **R$ 40,20** no total. |
 
-A liquidação e a entrega de webhooks não foram validadas. Os testes automatizados verificam a transição a partir de uma resposta `SUCCESS` simulada.
+O percentual de **0,5%** foi observado nesse checkout. A aplicação guarda o valor do pedido, e a Pagsmile calcula e informa a taxa e o total.
+
+**Limites da validação:** não houve liquidação real e a integração não usa webhook. A aprovação foi verificada nos testes automatizados com uma resposta `SUCCESS` simulada; no sandbox, a consulta confirmou o estado `pending`.
 
 ## Histórico de pagamentos
 
@@ -237,9 +262,19 @@ Na pasta `backend/`, rode `go test ./...` e `go vet ./...`. Os testes do cliente
 
 Para regenerar as consultas do sqlc, rode `sqlc generate` em `backend/` com sqlc `1.31.1`.
 
-Para executar também o teste de concorrência, persistência e acesso por conta, aponte `TEST_POSTGRES_DSN` para um PostgreSQL de teste com permissão de criar schemas e rode `go test ./tests/internal/adapters/httpapi -run TestPaymentsWithPostgres`. O teste aplica as migrações em um schema temporário e usa respostas simuladas do gateway.
+Para executar os testes de integração, aponte `TEST_POSTGRES_DSN` para um PostgreSQL de teste com permissão de criar schemas e rode `go test -count=1 ./tests/internal/adapters/httpapi`. Os testes aplicam as migrações em schemas temporários e verificam, entre outros cenários, revogação da sessão, concorrência, isolamento entre contas e recuperação de um pedido após o cancelamento da requisição. O gateway é simulado.
 
-No GitHub Actions, o workflow executa as verificações do backend com um PostgreSQL temporário e roda os testes, o lint e o build do frontend antes de publicar a imagem no GHCR.
+Os testes de navegador cobrem **login → Pix aprovado no simulador → histórico após recarregar → logout** e **retomada de um Pix Pagsmile após fechar a aba**, com falha na primeira consulta e recuperação na segunda, sem criar outro pedido. O cenário Pagsmile simula as respostas da API e não acessa o gateway. Para rodá-los, suba uma instância de teste com `PAYMENT_GATEWAY=local`, exporte no terminal o `DEMO_EMAIL` e o `DEMO_PASSWORD` dessa instância e rode, em `frontend/`:
+
+```bash
+npm ci
+npx playwright install --only-shell chromium
+npm run test:e2e
+```
+
+O teste usa `http://localhost:8080` por padrão. Se precisar de outra porta, defina `E2E_BASE_URL` com a origem local da instância.
+
+No GitHub Actions, a publicação no GHCR depende dos testes Go com PostgreSQL temporário, do `go vet`, dos testes, lint e build do frontend e dos testes no Chromium.
 
 ## Uso de IA
 

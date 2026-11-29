@@ -3,7 +3,6 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,14 +10,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/stdlib"
 
 	"riso-clube-checkout/internal/adapters/httpapi"
 	"riso-clube-checkout/internal/adapters/postgres"
@@ -45,35 +40,9 @@ func TestPublicCheckoutConfig(t *testing.T) {
 }
 
 func TestPaymentsWithPostgres(t *testing.T) {
-	dsn := os.Getenv("TEST_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("defina TEST_POSTGRES_DSN para executar o teste com PostgreSQL")
-	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	cfg, err := pgx.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal("TEST_POSTGRES_DSN inválido")
-	}
-	admin := stdlib.OpenDB(*cfg)
-	defer admin.Close()
-	schema := pgx.Identifier{"payment_test_" + strings.ToLower(rand.Text())}.Sanitize()
-	if _, err := admin.ExecContext(ctx, "CREATE SCHEMA "+schema); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if _, err := admin.ExecContext(ctx, "DROP SCHEMA "+schema+" CASCADE"); err != nil {
-			t.Error(err)
-		}
-	}()
-	cfg.RuntimeParams["search_path"] = schema
-	db := stdlib.OpenDB(*cfg)
-	defer db.Close()
-	if err := postgres.Migrate(ctx, db); err != nil {
-		t.Fatal(err)
-	}
+	db := newPostgresTestDB(t, ctx)
 
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
@@ -386,4 +355,63 @@ func TestPaymentsWithPostgres(t *testing.T) {
 			t.Errorf("esperados logs HTTP e de erro do banco correlacionados: %s", logs.String())
 		}
 	})
+}
+
+func TestCheckoutPersistsAfterRequestCancellation(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	db := newPostgresTestDB(t, ctx)
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	sessions := auth.New(postgres.NewAuthStore(db, logger))
+	const email = "checkout@example.invalid"
+	const password = "test-only-password"
+	if err := sessions.ProvisionDemo(ctx, email, password); err != nil {
+		t.Fatal(err)
+	}
+	_, token, err := sessions.Login(ctx, email, password)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	requestCtx, cancelRequest := context.WithCancel(ctx)
+	defer cancelRequest()
+	const checkoutURL = "https://checkout.example.invalid/pix"
+	var refs []string
+	checkout := payments.New(postgres.NewPaymentStore(db, logger), payments.SourcePagsmile,
+		func(gatewayCtx context.Context, _, _ int64, ref, _ string) (payments.GatewayResult, error) {
+			refs = append(refs, ref)
+			cancelRequest()
+			if !errors.Is(gatewayCtx.Err(), context.Canceled) {
+				t.Error("o contexto do gateway deveria refletir o cancelamento da requisição")
+			}
+			// O cliente desconectou, mas a resposta da criação já chegou ao adaptador.
+			return payments.GatewayResult{ID: "trade-ficticio", Status: payments.Pending, CheckoutURL: checkoutURL}, nil
+		}, nil)
+	handler := httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", checkout, netip.Addr{})
+	send := func(ctx context.Context) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/payments", strings.NewReader(`{"productId":"ruido-de-papel"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", "checkout-interrompido")
+		req.AddCookie(&http.Cookie{Name: "riso_session", Value: token})
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		return res
+	}
+
+	send(requestCtx) // O comprador perdeu esta resposta e repete com a mesma chave.
+	recovered := send(ctx)
+	if recovered.Code != http.StatusOK {
+		t.Fatalf("repetição após cancelamento: HTTP %d; esperado 200: %s", recovered.Code, recovered.Body)
+	}
+	var payment httpapi.Payment
+	if err := json.Unmarshal(recovered.Body.Bytes(), &payment); err != nil {
+		t.Fatal(err)
+	}
+	if len(refs) != 1 || payment.ID == "" || payment.ID != refs[0] {
+		t.Fatalf("a repetição deve recuperar a mesma tentativa com uma chamada ao gateway: chamadas = %d, id retornado = %q", len(refs), payment.ID)
+	}
+	if payment.Source != payments.SourcePagsmile || payment.Status != payments.Pending ||
+		payment.ProviderID != "trade-ficticio" || payment.CheckoutURL != checkoutURL {
+		t.Fatalf("o resultado do gateway não foi preservado: %+v", payment)
+	}
 }
