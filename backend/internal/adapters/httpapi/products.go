@@ -23,7 +23,7 @@ type productListOutput struct {
 }
 
 func registerProductRoutes(api huma.API) {
-	const path = "/api/products"
+	const path = "/products"
 	products := catalog.List()
 	body := make([]Product, len(products))
 	for i, product := range products {
@@ -43,5 +43,5 @@ func registerProductRoutes(api huma.API) {
 	}, func(_ context.Context, _ *struct{}) (*productListOutput, error) {
 		return &productListOutput{Body: body}, nil
 	})
-	api.OpenAPI().Paths[path].Get.Responses["200"].Content["application/json"].Example = body
+	api.OpenAPI().Paths[apiV1+path].Get.Responses["200"].Content["application/json"].Example = body
 }

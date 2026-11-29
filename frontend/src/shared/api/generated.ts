@@ -70,7 +70,7 @@ export interface CheckoutConfigOutputBody {
 }
 
 /**
- * ID retornado em GET /api/products.
+ * ID retornado em GET /api/v1/products.
  */
 export type CreatePaymentInputBodyProductId = typeof CreatePaymentInputBodyProductId[keyof typeof CreatePaymentInputBodyProductId];
 
@@ -97,7 +97,7 @@ export const CreatePaymentInputBodyScenario = {
 export interface CreatePaymentInputBody {
   /** A URL to the JSON Schema for this object. */
   readonly $schema?: string;
-  /** ID retornado em GET /api/products. */
+  /** ID retornado em GET /api/v1/products. */
   productId: CreatePaymentInputBodyProductId;
   /** Obrigatório no modo local; omita para criar um checkout Pagsmile. */
   scenario?: CreatePaymentInputBodyScenario;
@@ -304,6 +304,11 @@ export type logoutResponse422 = {
   status: 422
 }
 
+export type logoutResponse429 = {
+  data: ErrorModel
+  status: 429
+}
+
 export type logoutResponse500 = {
   data: ErrorModel
   status: 500
@@ -312,7 +317,7 @@ export type logoutResponse500 = {
 export type logoutResponseSuccess = (logoutResponse204) & {
   headers: Headers;
 };
-export type logoutResponseError = (logoutResponse403 | logoutResponse422 | logoutResponse500) & {
+export type logoutResponseError = (logoutResponse403 | logoutResponse422 | logoutResponse429 | logoutResponse500) & {
   headers: Headers;
 };
 
@@ -321,7 +326,7 @@ export const getLogoutUrl = () => {
 
 
 
-  return `/api/auth/session`
+  return `/api/v1/auth/session`
 }
 
 /**
@@ -429,6 +434,11 @@ export type getSessionResponse422 = {
   status: 422
 }
 
+export type getSessionResponse429 = {
+  data: ErrorModel
+  status: 429
+}
+
 export type getSessionResponse500 = {
   data: ErrorModel
   status: 500
@@ -437,7 +447,7 @@ export type getSessionResponse500 = {
 export type getSessionResponseSuccess = (getSessionResponse200) & {
   headers: Headers;
 };
-export type getSessionResponseError = (getSessionResponse401 | getSessionResponse406 | getSessionResponse422 | getSessionResponse500) & {
+export type getSessionResponseError = (getSessionResponse401 | getSessionResponse406 | getSessionResponse422 | getSessionResponse429 | getSessionResponse500) & {
   headers: Headers;
 };
 
@@ -446,7 +456,7 @@ export const getGetSessionUrl = () => {
 
 
 
-  return `/api/auth/session`
+  return `/api/v1/auth/session`
 }
 
 /**
@@ -486,7 +496,7 @@ export const getSession = async ( options?: RequestInit): Promise<getSessionResp
 
 export const getGetSessionQueryKey = () => {
     return [
-    `/api/auth/session`
+    `/api/v1/auth/session`
     ] as const;
     }
 
@@ -626,7 +636,7 @@ export const getLoginUrl = () => {
 
 
 
-  return `/api/auth/session`
+  return `/api/v1/auth/session`
 }
 
 /**
@@ -734,6 +744,11 @@ export type listPaymentsResponse422 = {
   status: 422
 }
 
+export type listPaymentsResponse429 = {
+  data: ErrorModel
+  status: 429
+}
+
 export type listPaymentsResponse500 = {
   data: ErrorModel
   status: 500
@@ -742,7 +757,7 @@ export type listPaymentsResponse500 = {
 export type listPaymentsResponseSuccess = (listPaymentsResponse200) & {
   headers: Headers;
 };
-export type listPaymentsResponseError = (listPaymentsResponse401 | listPaymentsResponse406 | listPaymentsResponse422 | listPaymentsResponse500) & {
+export type listPaymentsResponseError = (listPaymentsResponse401 | listPaymentsResponse406 | listPaymentsResponse422 | listPaymentsResponse429 | listPaymentsResponse500) & {
   headers: Headers;
 };
 
@@ -751,7 +766,7 @@ export const getListPaymentsUrl = () => {
 
 
 
-  return `/api/payments`
+  return `/api/v1/payments`
 }
 
 /**
@@ -792,7 +807,7 @@ export const listPayments = async ( options?: RequestInit): Promise<listPayments
 
 export const getListPaymentsQueryKey = () => {
     return [
-    `/api/payments`
+    `/api/v1/payments`
     ] as const;
     }
 
@@ -937,6 +952,11 @@ export type createPaymentResponse422 = {
   status: 422
 }
 
+export type createPaymentResponse429 = {
+  data: ErrorModel
+  status: 429
+}
+
 export type createPaymentResponse500 = {
   data: ErrorModel
   status: 500
@@ -950,7 +970,7 @@ export type createPaymentResponse502 = {
 export type createPaymentResponseSuccess = (createPaymentResponse200 | createPaymentResponse201 | createPaymentResponse202) & {
   headers: Headers;
 };
-export type createPaymentResponseError = (createPaymentResponse400 | createPaymentResponse401 | createPaymentResponse403 | createPaymentResponse406 | createPaymentResponse408 | createPaymentResponse409 | createPaymentResponse413 | createPaymentResponse415 | createPaymentResponse422 | createPaymentResponse500 | createPaymentResponse502) & {
+export type createPaymentResponseError = (createPaymentResponse400 | createPaymentResponse401 | createPaymentResponse403 | createPaymentResponse406 | createPaymentResponse408 | createPaymentResponse409 | createPaymentResponse413 | createPaymentResponse415 | createPaymentResponse422 | createPaymentResponse429 | createPaymentResponse500 | createPaymentResponse502) & {
   headers: Headers;
 };
 
@@ -959,7 +979,7 @@ export const getCreatePaymentUrl = () => {
 
 
 
-  return `/api/payments`
+  return `/api/v1/payments`
 }
 
 /**
@@ -1052,15 +1072,20 @@ export type getCheckoutConfigResponse200 = {
   status: 200
 }
 
+export type getCheckoutConfigResponse429 = {
+  data: ErrorModel
+  status: 429
+}
+
 export type getCheckoutConfigResponseDefault = {
   data: ErrorModel
-  status: Exclude<HTTPStatusCodes, 200>
+  status: Exclude<HTTPStatusCodes, 200 | 429>
 }
 
 export type getCheckoutConfigResponseSuccess = (getCheckoutConfigResponse200) & {
   headers: Headers;
 };
-export type getCheckoutConfigResponseError = (getCheckoutConfigResponseDefault) & {
+export type getCheckoutConfigResponseError = (getCheckoutConfigResponse429 | getCheckoutConfigResponseDefault) & {
   headers: Headers;
 };
 
@@ -1069,7 +1094,7 @@ export const getGetCheckoutConfigUrl = () => {
 
 
 
-  return `/api/payments/config`
+  return `/api/v1/payments/config`
 }
 
 /**
@@ -1110,7 +1135,7 @@ export const getCheckoutConfig = async ( options?: RequestInit): Promise<getChec
 
 export const getGetCheckoutConfigQueryKey = () => {
     return [
-    `/api/payments/config`
+    `/api/v1/payments/config`
     ] as const;
     }
 
@@ -1220,6 +1245,11 @@ export type getPaymentResponse422 = {
   status: 422
 }
 
+export type getPaymentResponse429 = {
+  data: ErrorModel
+  status: 429
+}
+
 export type getPaymentResponse500 = {
   data: ErrorModel
   status: 500
@@ -1228,7 +1258,7 @@ export type getPaymentResponse500 = {
 export type getPaymentResponseSuccess = (getPaymentResponse200) & {
   headers: Headers;
 };
-export type getPaymentResponseError = (getPaymentResponse401 | getPaymentResponse404 | getPaymentResponse406 | getPaymentResponse422 | getPaymentResponse500) & {
+export type getPaymentResponseError = (getPaymentResponse401 | getPaymentResponse404 | getPaymentResponse406 | getPaymentResponse422 | getPaymentResponse429 | getPaymentResponse500) & {
   headers: Headers;
 };
 
@@ -1237,7 +1267,7 @@ export const getGetPaymentUrl = (id: string,) => {
 
 
 
-  return `/api/payments/${id}`
+  return `/api/v1/payments/${id}`
 }
 
 /**
@@ -1278,7 +1308,7 @@ export const getPayment = async (id: string, options?: RequestInit): Promise<get
 
 export const getGetPaymentQueryKey = (id: string,) => {
     return [
-    `/api/payments/${id}`
+    `/api/v1/payments/${id}`
     ] as const;
     }
 
@@ -1393,6 +1423,11 @@ export type refreshPaymentResponse422 = {
   status: 422
 }
 
+export type refreshPaymentResponse429 = {
+  data: ErrorModel
+  status: 429
+}
+
 export type refreshPaymentResponse500 = {
   data: ErrorModel
   status: 500
@@ -1411,7 +1446,7 @@ export type refreshPaymentResponse503 = {
 export type refreshPaymentResponseSuccess = (refreshPaymentResponse200) & {
   headers: Headers;
 };
-export type refreshPaymentResponseError = (refreshPaymentResponse401 | refreshPaymentResponse403 | refreshPaymentResponse404 | refreshPaymentResponse406 | refreshPaymentResponse422 | refreshPaymentResponse500 | refreshPaymentResponse502 | refreshPaymentResponse503) & {
+export type refreshPaymentResponseError = (refreshPaymentResponse401 | refreshPaymentResponse403 | refreshPaymentResponse404 | refreshPaymentResponse406 | refreshPaymentResponse422 | refreshPaymentResponse429 | refreshPaymentResponse500 | refreshPaymentResponse502 | refreshPaymentResponse503) & {
   headers: Headers;
 };
 
@@ -1420,7 +1455,7 @@ export const getRefreshPaymentUrl = (id: string,) => {
 
 
 
-  return `/api/payments/${id}/refresh`
+  return `/api/v1/payments/${id}/refresh`
 }
 
 /**
@@ -1513,15 +1548,20 @@ export type listProductsResponse200 = {
   status: 200
 }
 
+export type listProductsResponse429 = {
+  data: ErrorModel
+  status: 429
+}
+
 export type listProductsResponseDefault = {
   data: ErrorModel
-  status: Exclude<HTTPStatusCodes, 200>
+  status: Exclude<HTTPStatusCodes, 200 | 429>
 }
 
 export type listProductsResponseSuccess = (listProductsResponse200) & {
   headers: Headers;
 };
-export type listProductsResponseError = (listProductsResponseDefault) & {
+export type listProductsResponseError = (listProductsResponse429 | listProductsResponseDefault) & {
   headers: Headers;
 };
 
@@ -1530,7 +1570,7 @@ export const getListProductsUrl = () => {
 
 
 
-  return `/api/products`
+  return `/api/v1/products`
 }
 
 /**
@@ -1571,7 +1611,7 @@ export const listProducts = async ( options?: RequestInit): Promise<listProducts
 
 export const getListProductsQueryKey = () => {
     return [
-    `/api/products`
+    `/api/v1/products`
     ] as const;
     }
 

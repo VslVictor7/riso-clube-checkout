@@ -22,7 +22,7 @@ Use esta divisão ao organizar o backend. Mude os caminhos existentes apenas na 
 
 ## Catálogo
 
-- Mantenha o catálogo fixo em `internal/domain/catalog/` como fonte dos dados da vitrine e do preço do checkout. `GET /api/products` é público e mantém a ordem definida no catálogo, sem consultar banco ou gateway.
+- Mantenha o catálogo fixo em `internal/domain/catalog/` como fonte dos dados da vitrine e do preço do checkout. `GET /api/v1/products` é público e mantém a ordem definida no catálogo, sem consultar banco ou gateway.
 - Para associar uma capa a um zine, use `coverUrl` com o caminho `/covers/<arquivo>` na mesma origem. Deixe o campo ausente quando não houver capa.
 - Use IDs estáveis e únicos e preços inteiros positivos em centavos de real. O checkout determina o preço no servidor e salva o valor na criação; alterações na vitrine não recalculam pagamentos já registrados. Gere os IDs aceitos no schema OpenAPI de criação a partir do mesmo catálogo.
 
@@ -37,5 +37,6 @@ Use esta divisão ao organizar o backend. Mude os caminhos existentes apenas na 
 ## Segurança e verificação
 
 - Identifique a conta pela sessão, filtre o acesso a pagamentos pelo dono no SQL e preserve o contrato de erros RFC 9457 no OpenAPI. Use `X-Request-ID` para correlacionar logs de HTTP, banco e gateway sem gravar credenciais, corpos nem parâmetros SQL.
+- Registre os endpoints da aplicação no grupo `/api/v1`, que aplica a cota geral por IP. Preserve `/health`, `/docs` e `/openapi.json` fora desse grupo.
 - Preserve contratos HTTP, dados e migrações já aplicadas em reorganizações. Ao mudar os caminhos de SQL ou migrações, ajuste `sqlc.yaml`, a inclusão de arquivos no binário e os testes correspondentes. Regenere as consultas com `sqlc generate` (sqlc `1.31.1`); edite a fonte SQL, não o código gerado.
 - Mantenha os testes sob `backend/tests/`, espelhando os pacotes testados. Rode `go test ./...` e `go vet ./...` a partir de `backend/` ao mudar código Go. Ao mexer na persistência de pagamentos, execute também o teste com PostgreSQL local conforme o `README.md`.

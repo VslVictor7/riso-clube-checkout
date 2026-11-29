@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	sessionPath   = "/api/auth/session"
+	sessionPath   = "/auth/session"
 	sessionCookie = "riso_session"
 )
 
@@ -62,7 +62,7 @@ func registerSessionRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 		Tags:             []string{"Autenticação"},
 		MaxBodyBytes:     4 << 10,
 		SkipValidateBody: true,
-		Errors:           []int{400, 401, 403, 406, 408, 413, 415, 422, 429, 500},
+		Errors:           []int{400, 401, 403, 406, 408, 413, 415, 422, 500},
 		Middlewares:      huma.Middlewares{noStore, checkOrigin, requireJSON(api)},
 	}, func(ctx context.Context, input *struct {
 		RawBody []byte `contentType:"application/json"`
@@ -83,7 +83,7 @@ func registerSessionRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 			Body:      User(user),
 		}, nil
 	})
-	api.OpenAPI().Paths[sessionPath].Post.RequestBody.Content["application/json"].Schema =
+	api.OpenAPI().Paths[apiV1+sessionPath].Post.RequestBody.Content["application/json"].Schema =
 		huma.SchemaFromType(api.OpenAPI().Components.Schemas, reflect.TypeFor[loginBody]())
 
 	huma.Register(api, huma.Operation{
@@ -165,7 +165,10 @@ func sessionError(err error) error {
 	case errors.Is(err, auth.ErrUnauthorized):
 		return huma.Error401Unauthorized("Credenciais ou sessão inválidas.")
 	case errors.Is(err, auth.ErrBusy):
-		return huma.Error429TooManyRequests("Autenticação ocupada. Tente novamente.")
+		return huma.ErrorWithHeaders(
+			huma.Error429TooManyRequests("Autenticação ocupada. Tente novamente."),
+			http.Header{"Retry-After": []string{"1"}},
+		)
 	default:
 		return huma.Error500InternalServerError("Não foi possível acessar a sessão.")
 	}

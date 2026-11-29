@@ -14,6 +14,8 @@ import (
 	"riso-clube-checkout/internal/domain/payments"
 )
 
+const apiV1 = "/api/v1"
+
 type healthResponse struct {
 	Body struct {
 		Status string `json:"status" doc:"Estado da conexão com o PostgreSQL." example:"ok" enum:"ok"`
@@ -50,8 +52,10 @@ func New(logger *slog.Logger, pingDatabase func(context.Context) error, sessions
 		return response, nil
 	})
 
-	registerSessionRoutes(api, sessions, publicOrigin)
-	registerProductRoutes(api)
-	registerPaymentRoutes(api, sessions, publicOrigin, checkout)
+	version := huma.NewGroup(api, apiV1)
+	configureRateLimits(version, trustedProxyIP)
+	registerSessionRoutes(version, sessions, publicOrigin)
+	registerProductRoutes(version)
+	registerPaymentRoutes(version, sessions, publicOrigin, checkout)
 	return accessLog(logger, trustedProxyIP, mux)
 }

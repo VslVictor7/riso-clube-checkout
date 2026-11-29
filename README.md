@@ -41,6 +41,16 @@ O objetivo é demonstrar um fluxo de compra completo, da escolha do zine à cons
 - [Swagger UI hospedado](https://riso-clube.santoslabs.org/docs) — documentação interativa dos endpoints da aplicação hospedada.
 - [Especificação OpenAPI hospedada (JSON)](https://riso-clube.santoslabs.org/openapi.json) — contrato da API no mesmo domínio da vitrine.
 
+Os endpoints da aplicação usam o prefixo `/api/v1`. Cada IP compartilha uma cota de até **30 requisições seguidas**, com reposição de **2 por segundo**. Login, criação de Pix e atualização de status também têm cotas próprias:
+
+| Operação | Rajada por IP | Reposição |
+| --- | --- | --- |
+| `POST /api/v1/auth/session` | 5 requisições | 1 a cada 10 segundos |
+| `POST /api/v1/payments` | 4 requisições | 1 a cada 10 segundos |
+| `POST /api/v1/payments/{id}/refresh` | 5 requisições, somando todos os pedidos | 1 a cada 5 segundos |
+
+Ao exceder uma cota, a API retorna `429 Too Many Requests` com `Retry-After` em segundos. Os limites são mantidos em memória por instância e usam o mesmo IP dos logs. A vitrine, os arquivos estáticos, `/health`, `/docs` e `/openapi.json` ficam fora da cota.
+
 ## Capturas de tela
 
 ### Vitrine
@@ -233,17 +243,17 @@ Para testar login e checkout pelo Vite, configure `PUBLIC_ORIGIN=http://localhos
 
 Preencha `DEMO_EMAIL` e `DEMO_PASSWORD` no `.env` antes de subir o Compose. A senha deve ter de 12 a 128 caracteres. Na inicialização, Goose aplica as migrações e a aplicação cria a conta se o e-mail ainda não existir. Esses valores provisionam a conta inicial; mudar a variável de senha não altera uma conta já cadastrada. Sem as duas variáveis, a aplicação sobe sem criar uma conta.
 
-Na vitrine, use **Meus pedidos** no cabeçalho ou entre ao iniciar uma compra. A página **Meus pedidos** mostra o login quando não há sessão e o histórico com a opção de sair quando há sessão. No Swagger, use `POST /api/auth/session` com `email` e `password`, `GET /api/auth/session` para consultar a conta e `DELETE /api/auth/session` para revogar a sessão. O navegador guarda o cookie `HttpOnly`, e a sessão expira em 12 horas. Abra a aplicação pela origem definida em `PUBLIC_ORIGIN` (por padrão `http://localhost:8080`); no deploy, configure a origem pública HTTPS para ativar o cookie `Secure`.
+Na vitrine, use **Meus pedidos** no cabeçalho ou entre ao iniciar uma compra. A página **Meus pedidos** mostra o login quando não há sessão e o histórico com a opção de sair quando há sessão. No Swagger, use `POST /api/v1/auth/session` com `email` e `password`, `GET /api/v1/auth/session` para consultar a conta e `DELETE /api/v1/auth/session` para revogar a sessão. O navegador guarda o cookie `HttpOnly`, e a sessão expira em 12 horas. Abra a aplicação pela origem definida em `PUBLIC_ORIGIN` (por padrão `http://localhost:8080`); no deploy, configure a origem pública HTTPS para ativar o cookie `Secure`.
 
 ## Checkout Pix e integração com a Pagsmile
 
-Na vitrine, clique **Comprar** em um dos zines e entre com a conta de demonstração. No modo `local`, escolha um cenário e clique **Simular pagamento Pix** para ver o resultado. No modo `pagsmile`, clique **Iniciar pagamento Pix**; a tela mostra o link hospedado e oferece **Atualizar status** enquanto necessário. A vitrine consulta o modo ativo em `GET /api/payments/config`, que não expõe credenciais.
+Na vitrine, clique **Comprar** em um dos zines e entre com a conta de demonstração. No modo `local`, escolha um cenário e clique **Simular pagamento Pix** para ver o resultado. No modo `pagsmile`, clique **Iniciar pagamento Pix**; a tela mostra o link hospedado e oferece **Atualizar status** enquanto necessário. A vitrine consulta o modo ativo em `GET /api/v1/payments/config`, que não expõe credenciais.
 
 Se o navegador perder a resposta ou a aba for recarregada, volte ao mesmo zine e use **Recuperar tentativa**. A aba guarda a chave e o cenário por conta e zine, para que a solicitação recupere o mesmo pedido. A sessão permanece no cookie `HttpOnly`.
 
 No modo Pagsmile, a loja mostra o **valor do pedido**. O checkout hospedado informa eventuais taxas e o total a pagar. O Riso Clube mantém o valor do pedido em centavos e confere esse valor na consulta; pedidos existentes conservam o preço registrado na criação.
 
-No Swagger, faça login e envie `POST /api/payments` com `Idempotency-Key: compra-01`. A API define o preço pelo catálogo e salva o valor em centavos.
+No Swagger, faça login e envie `POST /api/v1/payments` com `Idempotency-Key: compra-01`. A API define o preço pelo catálogo e salva o valor em centavos.
 
 - **Local, padrão (`PAYMENT_GATEWAY=local`):** envie `{"productId":"ruido-de-papel","scenario":"approved"}`. Uma tentativa concluída retorna `201`, inclusive se recusada. O código Pix é fictício.
 - **Pagsmile (`PAYMENT_GATEWAY=pagsmile`):** defina `PAGSMILE_APP_ID`, `PAGSMILE_SECURITY_KEY` e `PAGSMILE_NOTIFY_URL` no `.env`. Use credenciais autorizadas do sandbox. Envie `{"productId":"ruido-de-papel"}`; `201` retorna `checkoutUrl` e status `pending`. Abra a URL para acessar o checkout hospedado. O Riso Clube não coleta CPF e abrir o link não confirma o pagamento.
@@ -268,11 +278,11 @@ O percentual de **0,5%** foi observado nesse checkout. A aplicação guarda o va
 
 ## Histórico de pagamentos
 
-Abra **Meus pedidos** (`/pedidos`) para ver a capa, quando disponível, o zine, a data, o valor registrado e o status, do pedido mais recente ao mais antigo. A lista é consultada ao abrir e mostra o último status salvo. Pela API, `GET /api/payments` lista os pagamentos da conta autenticada e `GET /api/payments/{id}` consulta um pedido específico; ambas leem o PostgreSQL sem chamar a Pagsmile. Um ID inexistente ou de outra conta retorna `404`; sem sessão válida, ambas retornam `401`.
+Abra **Meus pedidos** (`/pedidos`) para ver a capa, quando disponível, o zine, a data, o valor registrado e o status, do pedido mais recente ao mais antigo. A lista é consultada ao abrir e mostra o último status salvo. Pela API, `GET /api/v1/payments` lista os pagamentos da conta autenticada e `GET /api/v1/payments/{id}` consulta um pedido específico; ambas leem o PostgreSQL sem chamar a Pagsmile. Um ID inexistente ou de outra conta retorna `404`; sem sessão válida, ambas retornam `401`.
 
 Para retomar um Pix Pagsmile, mesmo depois de fechar a aba, entre na mesma conta e procure o pedido no histórico. **Abrir checkout Pix** reaproveita o link salvo de um pedido pendente, quando disponível. **Atualizar status** consulta o provedor para o pedido existente. Nenhuma dessas ações cria outro Pix.
 
-Use `POST /api/payments/{id}/refresh` (sem corpo) para atualizar um Pix Pagsmile pendente ou sem confirmação. A API consulta `/trade/query` pela referência salva, verifica a identidade e o valor do pedido e persiste o status: `INITIAL` e `PROCESSING` continuam como `pending`, `SUCCESS` vira `approved`, `REFUSED` vira `declined` e `CANCEL` ou `EXPIRED` vira `failed`. Se o gateway falhar, a rota responde `502` e preserva o estado salvo. Pagamentos do simulador e registros legados (`source: sandbox`) continuam disponíveis no histórico.
+Use `POST /api/v1/payments/{id}/refresh` (sem corpo) para atualizar um Pix Pagsmile pendente ou sem confirmação. A API consulta `/trade/query` pela referência salva, verifica a identidade e o valor do pedido e persiste o status: `INITIAL` e `PROCESSING` continuam como `pending`, `SUCCESS` vira `approved`, `REFUSED` vira `declined` e `CANCEL` ou `EXPIRED` vira `failed`. Se o gateway falhar, a rota responde `502` e preserva o estado salvo. Pagamentos do simulador e registros legados (`source: sandbox`) continuam disponíveis no histórico.
 
 ## Verificação
 

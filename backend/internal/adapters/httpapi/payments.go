@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	paymentsPath      = "/api/payments"
+	paymentsPath      = "/payments"
 	paymentDetailPath = paymentsPath + "/{id}"
 	paymentStatusPath = paymentDetailPath + "/refresh"
 )
@@ -34,7 +34,7 @@ type createPaymentInput struct {
 	Token string `cookie:"riso_session" required:"false" hidden:"true"`
 	Key   string `header:"Idempotency-Key" required:"true" pattern:"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$" example:"compra-01" doc:"Use a mesma chave ao repetir a mesma tentativa."`
 	Body  struct {
-		ProductID catalogProductID `json:"productId" example:"ruido-de-papel" doc:"ID retornado em GET /api/products."`
+		ProductID catalogProductID `json:"productId" example:"ruido-de-papel" doc:"ID retornado em GET /api/v1/products."`
 		Scenario  string           `json:"scenario,omitempty" enum:"pending,approved,declined,failed" doc:"Obrigatório no modo local; omita para criar um checkout Pagsmile."`
 	}
 }
@@ -137,7 +137,7 @@ func registerPaymentRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 		return &createPaymentOutput{Status: status, Body: Payment(payment)}, nil
 	})
 
-	createSpec := api.OpenAPI().Paths[paymentsPath].Post
+	createSpec := api.OpenAPI().Paths[apiV1+paymentsPath].Post
 	createSpec.RequestBody.Content["application/json"].Examples = map[string]*huma.Example{
 		"local":    {Summary: "Simulação local aprovada", Value: map[string]string{"productId": "ruido-de-papel", "scenario": "approved"}},
 		"pagsmile": {Summary: "Checkout hospedado no sandbox", Value: map[string]string{"productId": "ruido-de-papel"}},
@@ -191,7 +191,7 @@ func registerPaymentRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 		}
 		return &paymentHistoryOutput{Body: body}, nil
 	})
-	api.OpenAPI().Paths[paymentsPath].Get.Responses["200"].Content["application/json"].Examples = map[string]*huma.Example{
+	api.OpenAPI().Paths[apiV1+paymentsPath].Get.Responses["200"].Content["application/json"].Examples = map[string]*huma.Example{
 		"com-pagamentos": {Summary: "Histórico com pagamentos", Value: []any{pagsmileExample}},
 		"sem-pagamentos": {Summary: "Conta sem pagamentos", Value: []Payment{}},
 	}
@@ -220,7 +220,7 @@ func registerPaymentRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 		}
 		return &paymentDetailOutput{Body: Payment(payment)}, nil
 	})
-	api.OpenAPI().Paths[paymentDetailPath].Get.Responses["200"].Content["application/json"].Examples = confirmed.Examples
+	api.OpenAPI().Paths[apiV1+paymentDetailPath].Get.Responses["200"].Content["application/json"].Examples = confirmed.Examples
 
 	huma.Register(api, huma.Operation{
 		OperationID: "refreshPayment",
@@ -252,5 +252,5 @@ func registerPaymentRoutes(api huma.API, sessions *auth.Service, publicOrigin st
 		}
 		return &paymentDetailOutput{Body: Payment(payment)}, nil
 	})
-	api.OpenAPI().Paths[paymentStatusPath].Post.Responses["200"].Content["application/json"].Example = pagsmileExample
+	api.OpenAPI().Paths[apiV1+paymentStatusPath].Post.Responses["200"].Content["application/json"].Example = pagsmileExample
 }

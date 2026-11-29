@@ -32,7 +32,7 @@ func TestLoginRejectsUnsafeRequestsWithoutEchoingPassword(t *testing.T) {
 		{"tipo de mídia incorreto", origin, "text/plain", secret, 415},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, origin+"/api/auth/session", strings.NewReader(test.body))
+			req := httptest.NewRequest(http.MethodPost, origin+"/api/v1/auth/session", strings.NewReader(test.body))
 			req.Header.Set("Content-Type", test.contentType)
 			req.Header.Set("Origin", test.origin)
 			res := httptest.NewRecorder()
@@ -70,7 +70,7 @@ func TestSessionLifecycleWithPostgres(t *testing.T) {
 
 	send := func(method, sourceOrigin, body string, cookie *http.Cookie, want int) *httptest.ResponseRecorder {
 		t.Helper()
-		req := httptest.NewRequestWithContext(ctx, method, origin+"/api/auth/session", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(ctx, method, origin+"/api/v1/auth/session", strings.NewReader(body))
 		if sourceOrigin != "" {
 			req.Header.Set("Origin", sourceOrigin)
 		}

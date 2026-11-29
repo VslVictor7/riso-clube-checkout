@@ -32,9 +32,10 @@ func TestStorefrontWithAPI(t *testing.T) {
 		{"/pedidos", "<h1>Riso Clube</h1>", http.StatusOK},
 		{"/assets/index.js", "export {}", http.StatusOK},
 		{"/covers/ruido-de-papel.svg", "<svg/>", http.StatusOK},
-		{"/api/products", `"ruido-de-papel"`, http.StatusOK},
+		{"/api/v1/products", `"ruido-de-papel"`, http.StatusOK},
+		{"/api/products", "404", http.StatusNotFound},
 		{"/openapi.json", `"listProducts"`, http.StatusOK},
-		{"/api/inexistente", "404", http.StatusNotFound},
+		{"/api/v1/inexistente", "404", http.StatusNotFound},
 		{"/assets/inexistente.js", "404", http.StatusNotFound},
 		{"/covers/inexistente.svg", "404", http.StatusNotFound},
 	} {
@@ -120,7 +121,7 @@ func TestAccessLogClientIP(t *testing.T) {
 			var logs bytes.Buffer
 			logger := slog.New(slog.NewJSONHandler(&logs, nil))
 			handler := httpapi.New(logger, nil, nil, "http://localhost:8080", nil, test.trusted)
-			request := httptest.NewRequest(http.MethodGet, "/api/products", nil)
+			request := httptest.NewRequest(http.MethodGet, "/api/v1/products", nil)
 			request.RemoteAddr = test.remote
 			request.Header["Cf-Connecting-Ip"] = test.forwarded
 			handler.ServeHTTP(httptest.NewRecorder(), request)

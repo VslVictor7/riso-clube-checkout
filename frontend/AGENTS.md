@@ -16,8 +16,8 @@ Siga também as [instruções do repositório](../AGENTS.md). A vitrine usa Reac
 
 ## Catálogo e checkout
 
-- Leia produtos, preços e capas de `GET /api/products`. Use `coverUrl` quando disponível, `id` como `productId` e `formatBRL` para exibir valores em reais. O backend define o preço do pedido; o frontend não envia preço nem recalcula pedidos existentes.
-- Leia o modo ativo em `GET /api/payments/config`. Envie `scenario` apenas no modo `local`. Preserve a chave de idempotência e os dados da tentativa por conta e produto ao recuperar uma compra após falha ou recarga. Não reenvie a criação automaticamente.
+- Leia produtos, preços e capas de `GET /api/v1/products`. Use `coverUrl` quando disponível, `id` como `productId` e `formatBRL` para exibir valores em reais. O backend define o preço do pedido; o frontend não envia preço nem recalcula pedidos existentes.
+- Leia o modo ativo em `GET /api/v1/payments/config`. Envie `scenario` apenas no modo `local`. Preserve a chave de idempotência e os dados da tentativa por conta e produto ao recuperar uma compra após falha ou recarga. Não reenvie a criação automaticamente.
 - Abra `checkoutUrl` apenas por ação do usuário. Atualize o status por ação explícita, sem consulta automática ao gateway. Exiba o status devolvido pela API; abrir ou voltar do checkout não confirma o pagamento.
 - No modo Pagsmile, trate `amountCents` como **valor do pedido**. Oriente que eventuais taxas são informadas no checkout hospedado. Não fixe percentuais nem apresente o valor do pedido como total cobrado pelo provedor.
 

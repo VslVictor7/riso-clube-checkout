@@ -35,7 +35,7 @@ func TestPublicCatalog(t *testing.T) {
 		PriceCents  int64  `json:"priceCents"`
 		CoverURL    string `json:"coverUrl"`
 	}
-	get("/api/products", &products)
+	get("/api/v1/products", &products)
 	wantIDs := []string{"cidade-em-risco", "jardim-noturno", "ruido-de-papel"}
 	wantPrices := []int64{1900, 2500, 4000}
 	if len(products) != len(wantIDs) {
@@ -74,7 +74,7 @@ func TestPublicCatalog(t *testing.T) {
 		} `json:"components"`
 	}
 	get("/openapi.json", &spec)
-	op := spec.Paths["/api/products"].Get
+	op := spec.Paths["/api/v1/products"].Get
 	schema := op.Responses["200"].Content["application/json"].Schema
 	if op.OperationID != "listProducts" || schema.Type != "array" || schema.Items.Ref != "#/components/schemas/Product" {
 		t.Fatalf("contrato inesperado para listProducts: %+v", op)

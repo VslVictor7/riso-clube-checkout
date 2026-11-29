@@ -12,7 +12,7 @@ const product = 'Ruído de Papel'
 test('entra, simula um Pix, consulta o histórico e encerra a sessão', { timeout: 60_000 }, async (t) => {
   const { DEMO_EMAIL, DEMO_PASSWORD } = process.env
   ok(DEMO_EMAIL && DEMO_PASSWORD, 'Defina DEMO_EMAIL e DEMO_PASSWORD da instância de teste.')
-  const config = await fetch(`${origin}/api/payments/config`, {
+  const config = await fetch(`${origin}/api/v1/payments/config`, {
     redirect: 'error',
     signal: AbortSignal.timeout(5_000),
   })
@@ -44,7 +44,7 @@ test('entra, simula um Pix, consulta o histórico e encerra a sessão', { timeou
   const checkout = page.getByRole('dialog', { name: 'Checkout Pix' })
   await checkout.getByLabel('Cenário da simulação').selectOption('approved')
   const [created] = await Promise.all([
-    page.waitForResponse((response) => response.url() === `${origin}/api/payments` && response.request().method() === 'POST'),
+    page.waitForResponse((response) => response.url() === `${origin}/api/v1/payments` && response.request().method() === 'POST'),
     checkout.getByRole('button', { name: 'Simular pagamento Pix' }).click(),
   ])
   equal(created.status(), 201)
@@ -56,7 +56,7 @@ test('entra, simula um Pix, consulta o histórico e encerra a sessão', { timeou
 
   await checkout.getByRole('button', { name: 'Fechar', exact: true }).click()
   const [listed] = await Promise.all([
-    page.waitForResponse((response) => response.url() === `${origin}/api/payments` && response.request().method() === 'GET'),
+    page.waitForResponse((response) => response.url() === `${origin}/api/v1/payments` && response.request().method() === 'GET'),
     ordersLink.click(),
   ])
   equal(listed.status(), 200)
@@ -70,13 +70,13 @@ test('entra, simula um Pix, consulta o histórico e encerra a sessão', { timeou
   equal(await row.locator('img').getAttribute('src'), '/covers/ruido-de-papel.svg')
 
   const [logout] = await Promise.all([
-    page.waitForResponse((response) => response.url() === `${origin}/api/auth/session` && response.request().method() === 'DELETE'),
+    page.waitForResponse((response) => response.url() === `${origin}/api/v1/auth/session` && response.request().method() === 'DELETE'),
     orders.getByRole('button', { name: 'Sair da conta' }).click(),
   ])
   equal(logout.status(), 204)
   await orders.getByRole('button', { name: 'Entrar', exact: true }).waitFor()
   equal(await orderHistory.count(), 0)
-  equal((await page.request.get('/api/payments')).status(), 401)
+  equal((await page.request.get('/api/v1/payments')).status(), 401)
 })
 
 test('retoma um Pix Pagsmile pelo histórico após fechar a aba', { timeout: 60_000 }, async (t) => {
@@ -90,7 +90,7 @@ test('retoma um Pix Pagsmile pelo histórico após fechar a aba', { timeout: 60_
     status: 'pending',
     checkoutUrl,
   }
-  const paymentPath = `/api/payments/${pending.id}`
+  const paymentPath = `/api/v1/payments/${pending.id}`
   const failure = 'Não foi possível consultar o pagamento.'
   let saved: Payment | undefined
   let creations = 0
@@ -106,15 +106,15 @@ test('retoma um Pix Pagsmile pelo histórico após fechar a aba', { timeout: 60_
     if (url.origin !== origin) return route.abort()
 
     switch (`${request.method()} ${url.pathname}`) {
-      case 'GET /api/auth/session':
+      case 'GET /api/v1/auth/session':
         return route.fulfill({ json: { id: 1, email: 'pagsmile-test@example.invalid' } })
-      case 'GET /api/payments/config':
+      case 'GET /api/v1/payments/config':
         return route.fulfill({ json: { mode: 'pagsmile' } })
-      case 'POST /api/payments':
+      case 'POST /api/v1/payments':
         creations++
         saved = pending
         return route.fulfill({ status: 201, json: saved })
-      case 'GET /api/payments':
+      case 'GET /api/v1/payments':
         return route.fulfill({ json: saved ? [saved] : [] })
       case `GET ${paymentPath}`:
         return saved ? route.fulfill({ json: saved }) : route.fulfill({ status: 404 })
@@ -126,7 +126,7 @@ test('retoma um Pix Pagsmile pelo histórico após fechar a aba', { timeout: 60_
         saved = { ...pending, status: 'approved' }
         return route.fulfill({ json: saved })
     }
-    if (url.pathname.startsWith('/api/') && url.pathname !== '/api/products') return route.abort()
+    if (url.pathname.startsWith('/api/') && url.pathname !== '/api/v1/products') return route.abort()
     return route.continue()
   })
 
@@ -135,7 +135,7 @@ test('retoma um Pix Pagsmile pelo histórico após fechar a aba', { timeout: 60_
   await first.getByRole('button', { name: `Comprar ${product}`, exact: true }).click()
   const checkout = first.getByRole('dialog', { name: 'Checkout Pix' })
   const [created] = await Promise.all([
-    first.waitForResponse((response) => response.url() === `${origin}/api/payments` && response.request().method() === 'POST'),
+    first.waitForResponse((response) => response.url() === `${origin}/api/v1/payments` && response.request().method() === 'POST'),
     checkout.getByRole('button', { name: 'Iniciar pagamento Pix' }).click(),
   ])
   equal(created.status(), 201)

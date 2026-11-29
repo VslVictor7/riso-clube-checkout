@@ -26,7 +26,7 @@ func TestPublicCheckoutConfig(t *testing.T) {
 	for _, mode := range []string{"local", payments.SourcePagsmile} {
 		handler := httpapi.New(logger, nil, nil, "http://localhost:8080", payments.New(nil, mode, nil, nil), netip.Addr{})
 		res := httptest.NewRecorder()
-		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/api/payments/config", nil))
+		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/api/v1/payments/config", nil))
 		var body map[string]string
 		if err := json.Unmarshal(res.Body.Bytes(), &body); res.Code != http.StatusOK || err != nil ||
 			body["mode"] != mode || res.Header().Get("Cache-Control") != "no-store" {
@@ -86,9 +86,17 @@ func TestPaymentsWithPostgres(t *testing.T) {
 			return payments.GatewayResult{ID: "local-" + ref, Status: scenario, PixCode: "não pagável"}, nil
 		}, nil)
 	handler := httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", checkout, netip.Addr{})
+	// Cada cenário independente usa um IP próprio para não disputar a cota.
+	ownerAddr := "192.0.2.10:1234"
 	respond := func(req *http.Request, token string) *httptest.ResponseRecorder {
 		if token != "" {
 			req.AddCookie(&http.Cookie{Name: "riso_session", Value: token})
+		}
+		switch token {
+		case tokens[0]:
+			req.RemoteAddr = ownerAddr
+		case tokens[1]:
+			req.RemoteAddr = "192.0.2.20:1234"
 		}
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, req)
@@ -99,7 +107,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 		if scenario != "" {
 			body = `{"productId":"ruido-de-papel","scenario":"` + scenario + `"}`
 		}
-		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/payments",
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/payments",
 			strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		if key != "" {
@@ -123,9 +131,9 @@ func TestPaymentsWithPostgres(t *testing.T) {
 		return p
 	}
 
-	expectPayment(get("", "/api/payments"), 401, "")
-	expectPayment(get("", "/api/payments/sem-pagamento"), 401, "")
-	empty := get(tokens[0], "/api/payments")
+	expectPayment(get("", "/api/v1/payments"), 401, "")
+	expectPayment(get("", "/api/v1/payments/sem-pagamento"), 401, "")
+	empty := get(tokens[0], "/api/v1/payments")
 	if empty.Code != 200 || strings.TrimSpace(empty.Body.String()) != "[]" {
 		t.Fatalf("histórico vazio: HTTP %d %s; esperado 200 []", empty.Code, empty.Body)
 	}
@@ -133,6 +141,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 	if res := send(tokens[0], "", "approved"); res.Code < 400 || res.Code >= 500 {
 		t.Fatalf("requisição sem chave deveria ser rejeitada: HTTP %d", res.Code)
 	}
+	ownerAddr = "192.0.2.11:1234"
 	first := make(chan *httptest.ResponseRecorder, 1)
 	go func() { first <- send(tokens[0], "compra-01", "approved") }()
 	select {
@@ -143,7 +152,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 		t.Fatalf("o primeiro pedido não chegou ao provedor: HTTP %d %s", res.Code, res.Body)
 	}
 	pending := expectPayment(send(tokens[0], "compra-01", "approved"), 202, "processing")
-	inProgress := expectPayment(get(tokens[0], "/api/payments/"+pending.ID), 200, "processing")
+	inProgress := expectPayment(get(tokens[0], "/api/v1/payments/"+pending.ID), 200, "processing")
 	close(resume)
 	created := expectPayment(<-first, 201, "approved")
 	replayed := expectPayment(send(tokens[0], "compra-01", "approved"), 200, "approved")
@@ -153,6 +162,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 	}
 
 	other := expectPayment(send(tokens[1], "compra-01", "declined"), 201, "declined")
+	ownerAddr = "192.0.2.12:1234"
 	unknown := expectPayment(send(tokens[0], "compra-02", "failed"), 202, "unconfirmed")
 	repeated := expectPayment(send(tokens[0], "compra-02", "failed"), 202, "unconfirmed")
 	if other.ID == "" || other.ID == created.ID || unknown.ID == "" || unknown.ID != repeated.ID || calls.Load() != 3 {
@@ -170,14 +180,14 @@ func TestPaymentsWithPostgres(t *testing.T) {
 		t.Fatal("uma falha do provedor não deve gerar outra chamada com a mesma chave")
 	}
 
-	detail := expectPayment(get(tokens[0], "/api/payments/"+created.ID), 200, "approved")
+	detail := expectPayment(get(tokens[0], "/api/v1/payments/"+created.ID), 200, "approved")
 	if detail.ID != created.ID || detail.PixCode != created.PixCode {
 		t.Fatalf("detalhes diferentes da tentativa criada: %+v", detail)
 	}
-	expectPayment(get(tokens[1], "/api/payments/"+created.ID), 404, "")
-	expectPayment(get(tokens[0], "/api/payments/sem-pagamento"), 404, "")
+	expectPayment(get(tokens[1], "/api/v1/payments/"+created.ID), 404, "")
+	expectPayment(get(tokens[0], "/api/v1/payments/sem-pagamento"), 404, "")
 	for i, want := range [][]string{{unconfirmed.ID, unknown.ID, created.ID}, {other.ID}} {
-		res := get(tokens[i], "/api/payments")
+		res := get(tokens[i], "/api/v1/payments")
 		var history []httpapi.Payment
 		if err := json.Unmarshal(res.Body.Bytes(), &history); res.Code != 200 || err != nil || len(history) != len(want) {
 			t.Fatalf("histórico da conta %d: HTTP %d %s", i, res.Code, res.Body)
@@ -245,7 +255,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 			return p
 		}
 		refresh := func(token, id, origin string) *httptest.ResponseRecorder {
-			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/payments/"+id+"/refresh", nil)
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/payments/"+id+"/refresh", nil)
 			if origin != "" {
 				req.Header.Set("Origin", origin)
 			}
@@ -265,12 +275,13 @@ func TestPaymentsWithPostgres(t *testing.T) {
 		expect(refresh("", payment.ID, ""), 401)
 		expect(refresh(tokens[1], payment.ID, ""), 404)
 		expect(refresh(tokens[0], payment.ID, "https://example.invalid"), 403)
-		expect(get(tokens[0], "/api/payments"), 200)
-		path := "/api/payments/" + payment.ID
+		expect(get(tokens[0], "/api/v1/payments"), 200)
+		path := "/api/v1/payments/" + payment.ID
 		read(get(tokens[0], path), 200, "pending")
 		if queries.Load() != 0 {
 			t.Fatal("somente o titular pode disparar a consulta explícita no gateway")
 		}
+		ownerAddr = "192.0.2.13:1234"
 		res := refresh(tokens[0], payment.ID, "")
 		expect(res, 502)
 		if !strings.HasPrefix(res.Header().Get("Content-Type"), "application/problem+json") {
@@ -326,7 +337,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 		if _, err := store.Finish(ctx, saved.ID, payments.GatewayResult{Status: "approved"}); err != nil {
 			t.Fatal(err)
 		}
-		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/payments",
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/payments",
 			strings.NewReader(`{"productId":"cidade-em-risco","scenario":"approved"}`))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Idempotency-Key", "preco-anterior")
@@ -345,7 +356,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 		if err := db.Close(); err != nil {
 			t.Fatal(err)
 		}
-		res := respond(httptest.NewRequest(http.MethodGet, "/api/auth/session", nil), tokens[0])
+		res := respond(httptest.NewRequest(http.MethodGet, "/api/v1/auth/session", nil), tokens[0])
 		if res.Code != http.StatusInternalServerError {
 			t.Fatalf("falha do banco: HTTP %d; esperado 500", res.Code)
 		}
@@ -389,7 +400,7 @@ func TestCheckoutPersistsAfterRequestCancellation(t *testing.T) {
 		}, nil)
 	handler := httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", checkout, netip.Addr{})
 	send := func(ctx context.Context) *httptest.ResponseRecorder {
-		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/payments", strings.NewReader(`{"productId":"ruido-de-papel"}`))
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/v1/payments", strings.NewReader(`{"productId":"ruido-de-papel"}`))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Idempotency-Key", "checkout-interrompido")
 		req.AddCookie(&http.Cookie{Name: "riso_session", Value: token})
