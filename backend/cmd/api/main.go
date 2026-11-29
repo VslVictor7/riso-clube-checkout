@@ -45,7 +45,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 
-	handler := httpapi.New(logger, db.PingContext, authService, cfg.PublicOrigin, paymentService)
+	handler := httpapi.New(logger, db.PingContext, authService, cfg.PublicOrigin, paymentService, cfg.TrustedProxyIP)
 	if cfg.FrontendDir != "" {
 		dist, err := os.OpenRoot(cfg.FrontendDir)
 		if err != nil {

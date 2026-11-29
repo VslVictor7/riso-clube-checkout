@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -16,7 +17,7 @@ func TestLoginRejectsUnsafeRequestsWithoutEchoingPassword(t *testing.T) {
 	const origin = "https://riso.example"
 	const secret = "private-password-fixture"
 	handler := httpapi.New(slog.New(slog.NewJSONHandler(io.Discard, nil)),
-		func(context.Context) error { return nil }, nil, origin, nil)
+		func(context.Context) error { return nil }, nil, origin, nil, netip.Addr{})
 
 	for _, test := range []struct {
 		name, origin, contentType, body string

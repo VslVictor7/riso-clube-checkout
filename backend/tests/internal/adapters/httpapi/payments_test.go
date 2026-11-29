@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -27,7 +29,7 @@ import (
 func TestPublicCheckoutConfig(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	for _, mode := range []string{"local", payments.SourcePagsmile} {
-		handler := httpapi.New(logger, nil, nil, "http://localhost:8080", payments.New(nil, mode, nil, nil))
+		handler := httpapi.New(logger, nil, nil, "http://localhost:8080", payments.New(nil, mode, nil, nil), netip.Addr{})
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/api/payments/config", nil))
 		var body map[string]string
@@ -73,7 +75,8 @@ func TestPaymentsWithPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	sessions := auth.New(postgres.NewAuthStore(db, logger))
 	const password = "test-only-password"
 	tokens := make([]string, 0, 2)
@@ -113,7 +116,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 			}
 			return payments.GatewayResult{ID: "local-" + ref, Status: scenario, PixCode: "não pagável"}, nil
 		}, nil)
-	handler := httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", checkout)
+	handler := httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", checkout, netip.Addr{})
 	respond := func(req *http.Request, token string) *httptest.ResponseRecorder {
 		if token != "" {
 			req.AddCookie(&http.Cookie{Name: "riso_session", Value: token})
@@ -255,7 +258,7 @@ func TestPaymentsWithPostgres(t *testing.T) {
 				}
 			},
 		)
-		handler = httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", pagsmile)
+		handler = httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", pagsmile, netip.Addr{})
 		expect := func(res *httptest.ResponseRecorder, code int) {
 			t.Helper()
 			if res.Code != code {
@@ -330,10 +333,10 @@ func TestPaymentsWithPostgres(t *testing.T) {
 
 		timeout := read(send(tokens[0], "pagsmile-02", ""), 202, "unconfirmed")
 		read(send(tokens[0], "pagsmile-02", ""), 202, "unconfirmed")
-		handler = httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", checkout)
+		handler = httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", checkout, netip.Addr{})
 		expect(refresh(tokens[0], timeout.ID, ""), 503)
 		read(send(tokens[0], "pagsmile-02", ""), 202, "unconfirmed")
-		handler = httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", pagsmile)
+		handler = httpapi.New(logger, db.PingContext, sessions, "http://localhost:8080", pagsmile, netip.Addr{})
 		recovered := read(refresh(tokens[0], timeout.ID, ""), 200, "approved")
 		if recovered.ProviderID != "trade-"+timeout.ID || creates.Load() != 2 || queries.Load() != 4 {
 			t.Fatal("uma criação não confirmada deve ser reconciliável sem criar outro pedido")
@@ -362,6 +365,25 @@ func TestPaymentsWithPostgres(t *testing.T) {
 		var p httpapi.Payment
 		if err := json.Unmarshal(res.Body.Bytes(), &p); res.Code != 200 || err != nil || p.ID != saved.ID || p.AmountCents != 1890 {
 			t.Fatalf("preço histórico alterado: HTTP %d, corpo %s, erro %v", res.Code, res.Body, err)
+		}
+	})
+
+	t.Run("registra só falhas inesperadas do banco", func(t *testing.T) {
+		if strings.Contains(logs.String(), `"msg":"db.query"`) {
+			t.Fatal("consultas bem-sucedidas e ausências esperadas devem ficar fora do log")
+		}
+		logs.Reset()
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		res := respond(httptest.NewRequest(http.MethodGet, "/api/auth/session", nil), tokens[0])
+		if res.Code != http.StatusInternalServerError {
+			t.Fatalf("falha do banco: HTTP %d; esperado 500", res.Code)
+		}
+		id := res.Header().Get("X-Request-ID")
+		if id == "" || strings.Count(logs.String(), `"request_id":"`+id+`"`) != 2 ||
+			!strings.Contains(logs.String(), `"msg":"db.query","operation":"find_session_user","outcome":"error"`) {
+			t.Errorf("esperados logs HTTP e de erro do banco correlacionados: %s", logs.String())
 		}
 	})
 }

@@ -9,6 +9,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD no arquivo .env}
       PGSSLMODE: disable
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      TRUSTED_PROXY_IP: ${TRUSTED_PROXY_IP:-}
       DEMO_EMAIL: ${DEMO_EMAIL:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-local}
@@ -25,6 +26,7 @@ services:
 
   postgres:
     image: postgres:19-alpine3.24
+    command: ["postgres", "-c", "log_timezone=America/Sao_Paulo"]
     container_name: postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-riso_clube}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -20,7 +21,7 @@ type healthResponse struct {
 }
 
 // New registra a API e instrumenta o roteador para também registrar os erros de roteamento.
-func New(logger *slog.Logger, pingDatabase func(context.Context) error, sessions *auth.Service, publicOrigin string, checkout *payments.Service) http.Handler {
+func New(logger *slog.Logger, pingDatabase func(context.Context) error, sessions *auth.Service, publicOrigin string, checkout *payments.Service, trustedProxyIP netip.Addr) http.Handler {
 	mux := http.NewServeMux()
 	config := huma.DefaultConfig("Riso Clube", "0.1.0")
 	config.DocsRenderer = huma.DocsRendererSwaggerUI
@@ -50,5 +51,5 @@ func New(logger *slog.Logger, pingDatabase func(context.Context) error, sessions
 	registerSessionRoutes(api, sessions, publicOrigin)
 	registerProductRoutes(api)
 	registerPaymentRoutes(api, sessions, publicOrigin, checkout)
-	return accessLog(logger, mux)
+	return accessLog(logger, trustedProxyIP, mux)
 }

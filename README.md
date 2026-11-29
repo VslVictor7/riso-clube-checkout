@@ -40,6 +40,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD no arquivo .env}
       PGSSLMODE: disable
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      TRUSTED_PROXY_IP: ${TRUSTED_PROXY_IP:-}
       DEMO_EMAIL: ${DEMO_EMAIL:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-local}
@@ -56,6 +57,7 @@ services:
 
   postgres:
     image: postgres:19-alpine3.24
+    command: ["postgres", "-c", "log_timezone=America/Sao_Paulo"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-riso_clube}
       POSTGRES_USER: ${POSTGRES_USER:-riso_clube}
@@ -99,6 +101,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD no arquivo .env}
       PGSSLMODE: disable
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      TRUSTED_PROXY_IP: ${TRUSTED_PROXY_IP:-}
       DEMO_EMAIL: ${DEMO_EMAIL:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-local}
@@ -115,6 +118,7 @@ services:
 
   postgres:
     image: postgres:19-alpine3.24
+    command: ["postgres", "-c", "log_timezone=America/Sao_Paulo"]
     container_name: postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-riso_clube}
@@ -150,6 +154,7 @@ As duas opções usam a porta `8080`; suba uma por vez. Para parar, rode `docker
 | `POSTGRES_PASSWORD` | Senha do PostgreSQL. Defina uma senha para a sua instância. |
 | `DEMO_EMAIL`, `DEMO_PASSWORD` | Credenciais da conta de demonstração. Configure ambas para habilitar o login no primeiro teste. |
 | `PUBLIC_ORIGIN` | Origem pública da loja, por padrão `http://localhost:8080`. No deploy, use a origem HTTPS para ativar o cookie `Secure`. |
+| `TRUSTED_PROXY_IP` | IP fixo do `cloudflared` na rede pela qual ele conecta ao `app`. Opcional; deixe vazio para acessos diretos. |
 | `PAYMENT_GATEWAY` | `local` para simulação sem credenciais (padrão) ou `pagsmile` para o sandbox. |
 | `PAGSMILE_APP_ID`, `PAGSMILE_SECURITY_KEY` | Credenciais autorizadas do sandbox; exigidas no modo `pagsmile`. |
 | `PAGSMILE_NOTIFY_URL` | URL HTTPS exigida pela criação do checkout no modo `pagsmile`. |
@@ -163,6 +168,12 @@ Mantenha as senhas e chaves no `.env` local ou na configuração privada do depl
 - **Execução:** Docker Compose com a aplicação e o PostgreSQL. O Go serve os arquivos do Vite compilado na mesma origem da API.
 
 `GET /health` responde `200` quando o PostgreSQL está acessível e `503` com Problem Details se a conexão falhar. Em `docker compose logs -f app`, procure o valor de `X-Request-ID` retornado para localizar o registro da chamada.
+
+### Logs
+
+O log `http.request` registra rota, status, duração, `request_id` e `client_ip`. As consultas SQL só geram um log adicional em caso de falha inesperada, com o mesmo `request_id` quando partem de uma requisição. Por padrão, `client_ip` vem da conexão direta; o backend só usa o cabeçalho `CF-Connecting-IP` se a conexão vier do endereço configurado em `TRUSTED_PROXY_IP`. No homelab, passe essa variável ao serviço `app` com o IP de rede do próprio container `cloudflared`.
+
+O Dockerfile configura `America/Sao_Paulo` para o backend, e os arquivos Compose usam `log_timezone` para exibir os logs do PostgreSQL no mesmo fuso. Isso não muda as datas salvas. O prefixo opcional de `docker compose logs --timestamps` é gerado pelo Docker e permanece em UTC.
 
 ## Desenvolvimento da vitrine
 

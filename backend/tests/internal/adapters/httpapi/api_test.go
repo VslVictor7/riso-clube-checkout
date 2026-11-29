@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -17,7 +18,7 @@ import (
 
 func TestStorefrontWithAPI(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))
-	api := httpapi.New(logger, nil, nil, "http://localhost:8080", nil)
+	api := httpapi.New(logger, nil, nil, "http://localhost:8080", nil, netip.Addr{})
 	handler := httpapi.WithStorefront(api, fstest.MapFS{
 		"index.html":                {Data: []byte("<h1>Riso Clube</h1>")},
 		"assets/index.js":           {Data: []byte("export {}")},
@@ -59,7 +60,7 @@ func TestHealthAndAccessLog(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var logs bytes.Buffer
 			logger := slog.New(slog.NewJSONHandler(&logs, nil))
-			handler := httpapi.New(logger, func(context.Context) error { return test.dbError }, nil, "http://localhost:8080", nil)
+			handler := httpapi.New(logger, func(context.Context) error { return test.dbError }, nil, "http://localhost:8080", nil, netip.Addr{})
 
 			request := httptest.NewRequest(http.MethodGet, test.path+"?secret=private-query", nil)
 			request.Header.Set("Authorization", "Bearer private-token")
@@ -95,6 +96,42 @@ func TestHealthAndAccessLog(t *testing.T) {
 			}
 			if strings.Contains(logs.String(), "private") {
 				t.Error("access log leaked a query value, credential, or header parameter")
+			}
+		})
+	}
+}
+
+func TestAccessLogClientIP(t *testing.T) {
+	proxy := netip.MustParseAddr("192.0.2.10")
+	for _, test := range []struct {
+		name, remote, want string
+		trusted            netip.Addr
+		forwarded          []string
+	}{
+		{"direto IPv6", "[2001:db8::1]:1234", "2001:db8::1", netip.Addr{}, nil},
+		{"proxy não configurado", "192.0.2.10:1234", "192.0.2.10", netip.Addr{}, []string{"198.51.100.1"}},
+		{"origem não confiável", "192.0.2.20:1234", "192.0.2.20", proxy, []string{"198.51.100.1"}},
+		{"proxy confiável", "[::ffff:192.0.2.10]:1234", "2001:db8::2", proxy, []string{"2001:db8::2"}},
+		{"proxy sem cabeçalho válido", "192.0.2.10:1234", "192.0.2.10", proxy, []string{"198.51.100.1, 198.51.100.2"}},
+		{"cabeçalho duplicado", "192.0.2.10:1234", "192.0.2.10", proxy, []string{"198.51.100.1", "198.51.100.2"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&logs, nil))
+			handler := httpapi.New(logger, nil, nil, "http://localhost:8080", nil, test.trusted)
+			request := httptest.NewRequest(http.MethodGet, "/api/products", nil)
+			request.RemoteAddr = test.remote
+			request.Header["Cf-Connecting-Ip"] = test.forwarded
+			handler.ServeHTTP(httptest.NewRecorder(), request)
+
+			var entry struct {
+				ClientIP string `json:"client_ip"`
+			}
+			if err := json.Unmarshal(logs.Bytes(), &entry); err != nil {
+				t.Fatal(err)
+			}
+			if entry.ClientIP != test.want {
+				t.Errorf("client_ip = %q; esperado %q", entry.ClientIP, test.want)
 			}
 		})
 	}

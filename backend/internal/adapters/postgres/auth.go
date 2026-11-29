@@ -61,15 +61,9 @@ func (s *AuthStore) DeleteSession(ctx context.Context, tokenHash []byte) (err er
 }
 
 func logQuery(ctx context.Context, logger *slog.Logger, operation string, start time.Time, err *error) {
-	outcome := "ok"
-	level := slog.LevelInfo
-	switch {
-	case errors.Is(*err, auth.ErrUnauthorized), errors.Is(*err, sql.ErrNoRows):
-		outcome = "not_found"
-	case *err != nil:
-		outcome = "error"
-		level = slog.LevelError
+	if *err == nil || errors.Is(*err, auth.ErrUnauthorized) || errors.Is(*err, sql.ErrNoRows) {
+		return
 	}
-	logger.Log(ctx, level, "db.query", "operation", operation, "outcome", outcome,
+	logger.ErrorContext(ctx, "db.query", "operation", operation, "outcome", "error",
 		"duration_ms", time.Since(start).Milliseconds(), "request_id", requestlog.ID(ctx))
 }

@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -15,6 +16,7 @@ import (
 type Config struct {
 	HTTPAddr            string
 	PublicOrigin        string
+	TrustedProxyIP      netip.Addr
 	FrontendDir         string
 	Database            *pgx.ConnConfig
 	DemoEmail           string
@@ -52,6 +54,13 @@ func Load() (Config, error) {
 		origin != parsed.Scheme+"://"+parsed.Host {
 		return Config{}, errors.New("PUBLIC_ORIGIN deve conter apenas esquema, host e porta opcional")
 	}
+	var trustedProxyIP netip.Addr
+	if proxy := os.Getenv("TRUSTED_PROXY_IP"); proxy != "" {
+		trustedProxyIP, err = netip.ParseAddr(proxy)
+		if err != nil || trustedProxyIP.Zone() != "" {
+			return Config{}, errors.New("TRUSTED_PROXY_IP deve ser um endereço IPv4 ou IPv6 sem porta")
+		}
+	}
 	demoEmail, demoPassword := os.Getenv("DEMO_EMAIL"), os.Getenv("DEMO_PASSWORD")
 	if (demoEmail == "") != (demoPassword == "") {
 		return Config{}, errors.New("configure DEMO_EMAIL e DEMO_PASSWORD juntos")
@@ -65,7 +74,8 @@ func Load() (Config, error) {
 	}
 	cfg := Config{
 		HTTPAddr: addr, PublicOrigin: origin, FrontendDir: os.Getenv("FRONTEND_DIR"), Database: database,
-		DemoEmail: demoEmail, DemoPassword: demoPassword,
+		TrustedProxyIP: trustedProxyIP,
+		DemoEmail:      demoEmail, DemoPassword: demoPassword,
 		PaymentMode: mode,
 	}
 	if mode == "pagsmile" {

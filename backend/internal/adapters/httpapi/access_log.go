@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 
 var cloudflareRay = regexp.MustCompile(`^[[:xdigit:]]{16}-[A-Z]{3}$`)
 
-func accessLog(logger *slog.Logger, next http.Handler) http.Handler {
+func accessLog(logger *slog.Logger, trustedProxyIP netip.Addr, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		id := rand.Text()
@@ -33,6 +34,9 @@ func accessLog(logger *slog.Logger, next http.Handler) http.Handler {
 			slog.Int("status", writer.status),
 			slog.Int64("duration_ms", time.Since(start).Milliseconds()),
 		}
+		if ip := clientIP(r, trustedProxyIP); ip.IsValid() {
+			fields = append(fields, slog.String("client_ip", ip.String()))
+		}
 		// Retém apenas o tipo de mídia, sem parâmetros enviados pelo cliente.
 		if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err == nil {
 			fields = append(fields, slog.String("request_content_type", mediaType))
@@ -45,6 +49,22 @@ func accessLog(logger *slog.Logger, next http.Handler) http.Handler {
 		}
 		logger.LogAttrs(r.Context(), slog.LevelInfo, "http.request", fields...)
 	})
+}
+
+func clientIP(r *http.Request, trustedProxyIP netip.Addr) netip.Addr {
+	remote, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		return netip.Addr{}
+	}
+	peer := remote.Addr().Unmap().WithZone("")
+	if peer == trustedProxyIP.Unmap() {
+		if forwarded := r.Header.Values("CF-Connecting-IP"); len(forwarded) == 1 {
+			if ip, err := netip.ParseAddr(forwarded[0]); err == nil && ip.Zone() == "" {
+				return ip.Unmap()
+			}
+		}
+	}
+	return peer
 }
 
 // statusWriter observa o primeiro status final, inclusive o 200 implícito de Write.

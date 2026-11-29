@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"slices"
 	"testing"
 
@@ -14,7 +15,7 @@ import (
 
 func TestPublicCatalog(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	handler := httpapi.New(logger, nil, nil, "http://localhost:8080", nil)
+	handler := httpapi.New(logger, nil, nil, "http://localhost:8080", nil, netip.Addr{})
 	get := func(path string, dest any) {
 		t.Helper()
 		res := httptest.NewRecorder()
