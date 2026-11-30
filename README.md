@@ -42,15 +42,7 @@ O objetivo é demonstrar um fluxo de compra completo, da escolha do zine à cons
 - [Swagger UI hospedado](https://riso-clube.santoslabs.org/docs) — documentação interativa dos endpoints da aplicação hospedada.
 - [Especificação OpenAPI hospedada (JSON)](https://riso-clube.santoslabs.org/openapi.json) — contrato da API no mesmo domínio da vitrine.
 
-Os endpoints da aplicação usam o prefixo `/api/v1`. Cada IP compartilha uma cota de até **30 requisições seguidas**, com reposição de **2 por segundo**. Login, criação de Pix e atualização de status também têm cotas próprias:
-
-| Operação | Rajada por IP | Reposição |
-| --- | --- | --- |
-| `POST /api/v1/auth/session` | 5 requisições | 1 a cada 10 segundos |
-| `POST /api/v1/payments` | 4 requisições | 1 a cada 10 segundos |
-| `POST /api/v1/payments/{id}/refresh` | 5 requisições, somando todos os pedidos | 1 a cada 5 segundos |
-
-Ao exceder uma cota, a API retorna `429 Too Many Requests` com `Retry-After` em segundos. Os limites são mantidos em memória por instância e usam o mesmo IP dos logs. A vitrine, os arquivos estáticos, `/health`, `/docs` e `/openapi.json` ficam fora da cota.
+Os endpoints da aplicação usam o prefixo `/api/v1`.
 
 ## Capturas de tela
 
